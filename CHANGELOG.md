@@ -2,6 +2,15 @@
 
 All notable changes to **Open Scriptorium** are documented in this file.
 
+## [Unreleased]
+
+### Added
+- **Guided setup on a new machine.** A *Get Started with Open Scriptorium* walkthrough opens the first time the extension runs on a PC that is missing Tectonic or the Research Assistant, and walks through the LaTeX engine, the Research Assistant and paper index, Zotero, AI agent registration and the first compile, ticking each step off as it is detected. Reopen it with **Getting Started: Set Up This Machine**.
+- **Setup Health Check** command: lists every piece with its state and fixes the one you pick. While something required is missing, a *Finish setup* item stays in the status bar.
+
+### Changed
+- **Go to Location in PDF** compiles first when there is no SyncTeX data yet, instead of stopping with "compile the document once".
+
 ## [0.5.6] - 2026-11-27
 
 ### Fixed

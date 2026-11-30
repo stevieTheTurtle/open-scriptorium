@@ -47,6 +47,8 @@
     "onLanguage:latex",
     "onLanguage:bibtex",
     "workspaceContains:**/*.tex",
+    "onCommand:openScriptorium.gettingStarted",
+    "onCommand:openScriptorium.healthCheck",
     "onCommand:openScriptorium.installTectonic",
     "onCommand:openScriptorium.findSupportingCitation",
     "onCommand:openScriptorium.researchAssistant.setup",
@@ -92,6 +94,18 @@
       }
     ],
     "commands": [
+      {
+        "command": "openScriptorium.gettingStarted",
+        "title": "Getting Started: Set Up This Machine",
+        "category": "Open Scriptorium",
+        "icon": "$(rocket)"
+      },
+      {
+        "command": "openScriptorium.healthCheck",
+        "title": "Setup Health Check",
+        "category": "Open Scriptorium",
+        "icon": "$(pulse)"
+      },
       {
         "command": "openScriptorium.compile",
         "title": "Compile",
@@ -308,6 +322,10 @@
         {
           "command": "openScriptorium.researchAssistant.installWorkspaceSkill",
           "group": "3_setup@3"
+        },
+        {
+          "command": "openScriptorium.healthCheck",
+          "group": "3_setup@0"
         }
       ],
       "editor/context": [
@@ -559,13 +577,91 @@
           "markdownDescription": "Local `sentence-transformers` CrossEncoder model used by **Find Supporting Citation in Zotero** and `ra search --rerank` (e.g. `BAAI/bge-reranker-base`, `cross-encoder/ms-marco-MiniLM-L-6-v2`, or `cross-encoder/nli-deberta-v3-small`)."
         }
       }
-    }
+    },
+    "walkthroughs": [
+      {
+        "id": "openScriptorium.gettingStarted",
+        "title": "Get Started with Open Scriptorium",
+        "description": "Set up the LaTeX engine, your paper library, Zotero and AI agents on this machine.",
+        "steps": [
+          {
+            "id": "tectonic",
+            "title": "Install the LaTeX engine",
+            "description": "Open Scriptorium compiles with **Tectonic**, a self-contained LaTeX engine that downloads packages on demand. No TeX Live or MiKTeX needed.\n[Install Tectonic](command:openScriptorium.installTectonic)",
+            "media": {
+              "markdown": "media/walkthrough/tectonic.md"
+            },
+            "completionEvents": [
+              "onContext:openScriptorium.setup.tectonic"
+            ]
+          },
+          {
+            "id": "researchAssistant",
+            "title": "Set up the Research Assistant",
+            "description": "The local paper index behind citation checks, **Find Supporting Citation** and the `ra` CLI for AI agents. The wizard finds Python 3.10+, creates its environment, and can reuse a library already shared through OneDrive.\n[Run the setup wizard](command:openScriptorium.researchAssistant.setup)",
+            "media": {
+              "markdown": "media/walkthrough/researchAssistant.md"
+            },
+            "completionEvents": [
+              "onContext:openScriptorium.setup.researchAssistant"
+            ],
+            "when": "config.openScriptorium.researchAssistant.enabled"
+          },
+          {
+            "id": "zotero",
+            "title": "Connect Zotero",
+            "description": "Your Zotero PDFs become the evidence for every citation. New PDFs are indexed within seconds of being added.\n[Sync Zotero now](command:openScriptorium.researchAssistant.syncZotero)",
+            "media": {
+              "markdown": "media/walkthrough/zotero.md"
+            },
+            "completionEvents": [
+              "onContext:openScriptorium.setup.zotero"
+            ],
+            "when": "config.openScriptorium.researchAssistant.enabled"
+          },
+          {
+            "id": "agents",
+            "title": "Connect your AI agents",
+            "description": "Install the citation-evidence skill (and optionally MCP) for Antigravity, Claude Code and VS Code, so agents back every citation with a verbatim quote.\n[Register AI agents](command:openScriptorium.researchAssistant.registerClients)",
+            "media": {
+              "markdown": "media/walkthrough/agents.md"
+            },
+            "completionEvents": [
+              "onContext:openScriptorium.setup.agents"
+            ],
+            "when": "config.openScriptorium.researchAssistant.enabled"
+          },
+          {
+            "id": "compile",
+            "title": "Compile your document",
+            "description": "Open your main `.tex` file and compile it once. The PDF opens beside the source, and `Ctrl+Alt+→` / double-click jump between them.\n[Compile](command:openScriptorium.compile)",
+            "media": {
+              "markdown": "media/walkthrough/compile.md"
+            },
+            "completionEvents": [
+              "onContext:openScriptorium.setup.compile"
+            ]
+          },
+          {
+            "id": "health",
+            "title": "Check everything at any time",
+            "description": "If something stops working on a new machine, the health check lists what is missing and fixes it in one click.\n[Run the health check](command:openScriptorium.healthCheck)",
+            "media": {
+              "markdown": "media/walkthrough/health.md"
+            },
+            "completionEvents": [
+              "onCommand:openScriptorium.healthCheck"
+            ]
+          }
+        ]
+      }
+    ]
   },
   "scripts": {
     "build": "node build.mjs",
     "build:modern": "node build.mjs modern",
     "typecheck": "tsc --noEmit",
-    "test": "node --test --disable-warning=ExperimentalWarning test/unit/parsers.test.ts test/unit/compile.test.ts test/unit/tectonicInstaller.test.ts test/unit/latex.test.ts test/unit/citations.test.ts test/unit/citationFinder.test.ts test/unit/researchAssistant.test.ts test/unit/zoteroWatcher.test.ts",
+    "test": "node --test --disable-warning=ExperimentalWarning test/unit/parsers.test.ts test/unit/compile.test.ts test/unit/tectonicInstaller.test.ts test/unit/latex.test.ts test/unit/citations.test.ts test/unit/citationFinder.test.ts test/unit/researchAssistant.test.ts test/unit/zoteroWatcher.test.ts test/unit/setupState.test.ts",
     "package": "npm run build && npx --yes @vscode/vsce package --no-dependencies",
     "publish:vscode": "npx --yes @vscode/vsce publish --no-dependencies",
     "publish:ovsx": "npx --yes ovsx publish --no-dependencies"

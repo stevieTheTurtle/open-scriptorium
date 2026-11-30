@@ -161,7 +161,7 @@ async function waitForUrl(
   return false;
 }
 
-async function detectPython310Plus(preferred?: string): Promise<{ cmd: string; argsPrefix: string[]; version: string } | null> {
+export async function detectPython310Plus(preferred?: string): Promise<{ cmd: string; argsPrefix: string[]; version: string } | null> {
   const candidates: Array<{ cmd: string; argsPrefix: string[] }> = [];
   if (preferred?.trim()) candidates.push({ cmd: preferred.trim(), argsPrefix: [] });
   if (process.platform === 'win32') {

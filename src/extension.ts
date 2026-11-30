@@ -5,6 +5,7 @@ import { CitationFinderPanel, type CitationAnchor } from './citationFinderPanel.
 import { CitationService } from './citationService.ts';
 import { EditingFeatures } from './editing.ts';
 import { CONFIG_SECTION, ProjectResolver } from './project.ts';
+import { OnboardingService } from './onboarding.ts';
 import { ResearchAssistantService } from './researchAssistant.ts';
 import { cleanWord, findWordNear } from './reveal.ts';
 import { CompileSession } from './session.ts';
@@ -31,6 +32,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
   const editing = new EditingFeatures(projects);
   const researchAssistant = new ResearchAssistantService(context);
   const citations = new CitationService(researchAssistant);
+  const onboarding = new OnboardingService(context, session, researchAssistant);
   const citationFinder = new CitationFinderPanel(context.extensionUri, researchAssistant, () => {
     void pushCitationsToAll(false);
   });
@@ -61,10 +63,17 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     }
     const project = await projects.resolve(editor.document, true);
     if (!project) return;
-    const data = loadSyncTex(project.synctexPath, project.mainDir);
+    let data = loadSyncTex(project.synctexPath, project.mainDir);
     if (!data) {
-      status('no SyncTeX data yet: compile the document once');
-      return;
+      // Nothing compiled yet (e.g. a fresh machine): build first, then jump.
+      status('compiling first, then going to the PDF');
+      const finished = await compile({});
+      if (!finished?.result.success) return; // the build already reported why
+      data = loadSyncTex(project.synctexPath, project.mainDir);
+      if (!data) {
+        status('the build produced no SyncTeX data');
+        return;
+      }
     }
     const relative = path.relative(project.mainDir, editor.document.uri.fsPath).split(path.sep).join('/');
     const position = editor.selection.active;
@@ -300,6 +309,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     researchAssistant,
     citations,
     citationFinder,
+    onboarding,
     lineFlash,
     wordFlash,
     vscode.window.registerCustomEditorProvider(VIEW_TYPE, viewer),
@@ -331,18 +341,20 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     }),
     vscode.commands.registerCommand('openScriptorium.compile', () => compile({})),
     vscode.commands.registerCommand('openScriptorium.compileClean', () => compile({ clean: true })),
-    vscode.commands.registerCommand('openScriptorium.installTectonic', () => session.installTectonicCommand()),
+    vscode.commands.registerCommand('openScriptorium.installTectonic', () => session.installTectonicCommand().finally(() => onboarding.refresh())),
     vscode.commands.registerCommand('openScriptorium.openPreview', openPreview),
     vscode.commands.registerCommand('openScriptorium.syncToPdf', syncToPdf),
     vscode.commands.registerCommand('openScriptorium.syncToCode', syncToCode),
     vscode.commands.registerCommand('openScriptorium.showLog', () => session.showLog()),
     vscode.commands.registerCommand('openScriptorium.refreshCitationStatus', refreshCitationStatus),
     vscode.commands.registerCommand('openScriptorium.findSupportingCitation', findSupportingCitation),
-    vscode.commands.registerCommand('openScriptorium.researchAssistant.setup', () => researchAssistant.setupWizard()),
+    vscode.commands.registerCommand('openScriptorium.researchAssistant.setup', () => researchAssistant.setupWizard().finally(() => onboarding.refresh())),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.status', () => researchAssistant.showStatus()),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.syncZotero', () => researchAssistant.syncZotero(false)),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.openWebUi', () => researchAssistant.openWebUi()),
-    vscode.commands.registerCommand('openScriptorium.researchAssistant.registerClients', () => researchAssistant.registerClientsInteractive()),
+    vscode.commands.registerCommand('openScriptorium.researchAssistant.registerClients', () => researchAssistant.registerClientsInteractive().finally(() => onboarding.refresh())),
+    vscode.commands.registerCommand('openScriptorium.gettingStarted', () => onboarding.openGuide()),
+    vscode.commands.registerCommand('openScriptorium.healthCheck', () => onboarding.healthCheck()),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.installWorkspaceSkill', () => researchAssistant.installWorkspaceSkill()),
     vscode.workspace.onDidSaveTextDocument((document) => {
       if (session.savingForBuild || !LATEX_FILE.test(document.fileName) || trigger(document.uri) !== 'save') return;
@@ -359,6 +371,9 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     }),
     { dispose: () => clearTimeout(autoTimer) },
   );
+
+  if (vscode.workspace.isTrusted) void onboarding.start();
+  else vscode.workspace.onDidGrantWorkspaceTrust(() => void onboarding.start(), undefined, context.subscriptions);
 
   return { session, viewer, projects, editing, inverseSearch };
 }
