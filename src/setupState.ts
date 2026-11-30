@@ -10,6 +10,8 @@ export interface SetupFacts {
   paperIndexReady: boolean;
   metadataDbPath: string;
   zoteroDir: string | null;
+  /** Zotero application found, even if it has no library yet. */
+  zoteroAppInstalled?: boolean;
   agents: { antigravity: boolean; claudeCode: boolean; vsCodeMcp: boolean };
   compiled: boolean;
 }
@@ -73,7 +75,9 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       title: 'Zotero library',
       done: !ra || Boolean(facts.zoteroDir),
       required: false,
-      detail: !ra ? 'Research Assistant disabled' : facts.zoteroDir ?? 'zotero.sqlite not found',
+      detail: !ra
+        ? 'Research Assistant disabled'
+        : facts.zoteroDir ?? (facts.zoteroAppInstalled ? 'Zotero is installed but has no library yet: open it once' : 'Zotero not installed'),
       command: 'openScriptorium.researchAssistant.setupZotero',
     },
     {

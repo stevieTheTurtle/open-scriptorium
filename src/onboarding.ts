@@ -4,7 +4,7 @@
 import * as vscode from 'vscode';
 import * as fs from 'node:fs';
 import * as path from 'node:path';
-import { inspectClientRegistrations } from './researchAssistantConfig.ts';
+import { detectZoteroApp, inspectClientRegistrations } from './researchAssistantConfig.ts';
 import type { ResearchAssistantService } from './researchAssistant.ts';
 import type { CompileSession } from './session.ts';
 import { WALKTHROUGH_ID, contextKey, needsSetup, setupSteps, type SetupStep } from './setupState.ts';
@@ -89,6 +89,7 @@ export class OnboardingService implements vscode.Disposable {
       paperIndexReady: fs.existsSync(paths.metadataDbPath),
       metadataDbPath: paths.metadataDbPath,
       zoteroDir: zoteroReady ? paths.zoteroDir : null,
+      zoteroAppInstalled: zoteroReady || Boolean(detectZoteroApp()),
       agents: { antigravity: clients.antigravity, claudeCode: clients.claudeCode, vsCodeMcp: clients.vsCodeUser },
       compiled: this.context.globalState.get<boolean>(COMPILED_KEY, false),
     });

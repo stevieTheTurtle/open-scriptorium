@@ -115,10 +115,84 @@ export function findOneDriveDirs(homeDir: string = os.homedir()): string[] {
   }
 }
 
+/** Zotero's profile folders (holding prefs.js), derived from the home directory. */
+export function zoteroProfileDirs(homeDir: string = os.homedir(), platform: NodeJS.Platform = process.platform): string[] {
+  const roots =
+    platform === 'win32'
+      ? [path.join(homeDir, 'AppData', 'Roaming', 'Zotero', 'Zotero', 'Profiles')]
+      : platform === 'darwin'
+        ? [path.join(homeDir, 'Library', 'Application Support', 'Zotero', 'Profiles')]
+        : [path.join(homeDir, '.zotero', 'zotero')];
+  const dirs: string[] = [];
+  for (const root of roots) {
+    try {
+      for (const name of fs.readdirSync(root)) {
+        const full = path.join(root, name);
+        if (fs.existsSync(path.join(full, 'prefs.js'))) dirs.push(full);
+      }
+    } catch {
+      // no Zotero profile on this machine
+    }
+  }
+  return dirs;
+}
+
+/** Reads the custom data folder Zotero itself was told to use (Settings → Advanced → Files and Folders), if any. */
+export function readZoteroPrefsDataDir(prefsJs: string): string | null {
+  const useCustom = /user_pref\("extensions\.zotero\.useDataDir",\s*true\)/.test(prefsJs);
+  const match = /user_pref\("extensions\.zotero\.dataDir",\s*("(?:[^"\\]|\\.)*")\)/.exec(prefsJs);
+  if (!useCustom || !match) return null;
+  try {
+    const dir = JSON.parse(match[1]) as string;
+    return dir.trim() || null;
+  } catch {
+    return null;
+  }
+}
+
+/** Data folders configured in Zotero's own preferences, across its profiles. */
+export function zoteroPrefsDataDirs(homeDir: string = os.homedir(), platform: NodeJS.Platform = process.platform): string[] {
+  const dirs: string[] = [];
+  for (const profile of zoteroProfileDirs(homeDir, platform)) {
+    try {
+      const dir = readZoteroPrefsDataDir(fs.readFileSync(path.join(profile, 'prefs.js'), 'utf8'));
+      if (dir && !dirs.includes(dir)) dirs.push(dir);
+    } catch {
+      // unreadable prefs.js
+    }
+  }
+  return dirs;
+}
+
+/** Finds an installed Zotero application (even one never opened yet), or null. */
+export function detectZoteroApp(
+  homeDir: string = os.homedir(),
+  platform: NodeJS.Platform = process.platform,
+  env: NodeJS.ProcessEnv = process.env,
+): string | null {
+  const candidates: string[] = [];
+  if (platform === 'win32') {
+    for (const base of [env.ProgramFiles, env['ProgramFiles(x86)'], env.LOCALAPPDATA && path.join(env.LOCALAPPDATA, 'Programs')]) {
+      if (base) candidates.push(path.join(base, 'Zotero', 'zotero.exe'));
+    }
+  } else if (platform === 'darwin') {
+    candidates.push('/Applications/Zotero.app', path.join(homeDir, 'Applications', 'Zotero.app'));
+  } else {
+    for (const dir of (env.PATH ?? '').split(path.delimiter).filter(Boolean)) candidates.push(path.join(dir, 'zotero'));
+    candidates.push('/opt/zotero/zotero', '/usr/lib/zotero/zotero', path.join(homeDir, 'Zotero_linux-x86_64', 'zotero'));
+  }
+  return candidates.find((c) => fs.existsSync(c)) ?? null;
+}
+
 /** Candidate directories where a Zotero data folder (containing zotero.sqlite) may live. */
-export function detectZoteroDir(homeDir: string = os.homedir(), extraCandidates: string[] = []): string | null {
+export function detectZoteroDir(
+  homeDir: string = os.homedir(),
+  extraCandidates: string[] = [],
+  platform: NodeJS.Platform = process.platform,
+): string | null {
   const candidates = [
     ...extraCandidates.filter(Boolean).map((p) => expandHome(p, homeDir)),
+    ...zoteroPrefsDataDirs(homeDir, platform),
     ...findOneDriveDirs(homeDir).map((d) => path.join(d, 'ZoteroDocuments')),
     path.join(homeDir, 'Zotero'),
   ];

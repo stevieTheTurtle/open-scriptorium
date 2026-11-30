@@ -19,6 +19,7 @@ import {
   cliLauncherPath,
   defaultInstallDir,
   detectExistingDataDir,
+  detectZoteroApp,
   detectZoteroDir,
   inspectClientRegistrations,
   installWorkspaceAgentFiles,
@@ -222,24 +223,53 @@ async function guidePythonInstall(): Promise<{ cmd: string; argsPrefix: string[]
   }
 }
 
-/** Opens the Zotero download page and waits until a Zotero data folder appears. Returns it, or null to skip. */
+/** Quick pick entry for a machine with no Zotero library: open the installed app, or install it. */
+function zoteroGetItem(): vscode.QuickPickItem & { value: string } {
+  return detectZoteroApp()
+    ? {
+        label: '$(play) Open Zotero to create its library',
+        detail: 'Zotero is installed but has no library yet: it creates one the first time it starts',
+        value: '__install__',
+      }
+    : {
+        label: '$(cloud-download) Install Zotero',
+        detail: 'Opens zotero.org; continues once Zotero has been installed and opened once',
+        value: '__install__',
+      };
+}
+
+/** Launches Zotero if installed (else opens the download page) and waits until its data folder appears. Returns it, or null to skip. */
 async function guideZoteroInstall(home: string, extra: string[]): Promise<string | null> {
-  await vscode.env.openExternal(vscode.Uri.parse(ZOTERO_DOWNLOAD_URL));
+  const app = detectZoteroApp();
+  if (app) {
+    try {
+      if (process.platform === 'darwin') spawn('open', [app], { detached: true, stdio: 'ignore' }).unref();
+      else spawn(app, [], { detached: true, stdio: 'ignore' }).unref();
+    } catch {
+      // the message below still tells the user to open it
+    }
+  } else {
+    await vscode.env.openExternal(vscode.Uri.parse(ZOTERO_DOWNLOAD_URL));
+  }
   for (;;) {
+    const found = detectZoteroDir(home, extra.filter(Boolean));
+    if (found) {
+      void vscode.window.showInformationMessage(`Open Scriptorium: found the Zotero library at ${found}.`);
+      return found;
+    }
     const go = await vscode.window.showInformationMessage(
-      'Install Zotero and open it once (it creates its library folder on first start), then click Continue. ' +
+      (app
+        ? 'Zotero is starting: once its window is open, its library exists. Then click Continue. '
+        : 'Install Zotero and open it once (it creates its library folder on first start), then click Continue. ') +
         'Tip: the Better BibTeX plugin gives every item the citation key you use in \\cite{...}.',
       { modal: true },
       'Continue',
       'Skip Zotero for now',
     );
     if (go !== 'Continue') return null;
-    const dir = detectZoteroDir(home, extra.filter(Boolean));
-    if (dir) {
-      void vscode.window.showInformationMessage(`Open Scriptorium: found the Zotero library at ${dir}.`);
-      return dir;
+    if (!detectZoteroDir(home, extra.filter(Boolean))) {
+      void vscode.window.showWarningMessage('No Zotero library found yet. Make sure Zotero has been started once.');
     }
-    void vscode.window.showWarningMessage('No Zotero library found yet. Make sure Zotero has been started once.');
   }
 }
 
@@ -569,13 +599,7 @@ export class ResearchAssistantService implements vscode.Disposable {
         value: detectedZotero,
       });
     }
-    if (!detectedZotero) {
-      zoteroItems.push({
-        label: '$(cloud-download) Install Zotero',
-        detail: 'Opens zotero.org; setup continues once Zotero has been installed and opened once',
-        value: '__install__',
-      });
-    }
+    if (!detectedZotero) zoteroItems.push(zoteroGetItem());
     zoteroItems.push(
       { label: '$(folder-opened) Browse for Zotero folder…', detail: 'Folder containing zotero.sqlite', value: '__browse__' },
       { label: '$(circle-slash) Skip Zotero sync for now', value: '' },
@@ -952,11 +976,7 @@ export class ResearchAssistantService implements vscode.Disposable {
     if (!paths.zoteroDir || !fs.existsSync(path.join(paths.zoteroDir, 'zotero.sqlite'))) {
       const settings = this.getSettings();
       const items: Array<vscode.QuickPickItem & { value: string }> = [
-        {
-          label: '$(cloud-download) Install Zotero',
-          detail: 'Opens zotero.org; continues once Zotero has been installed and opened once',
-          value: '__install__',
-        },
+        zoteroGetItem(),
         { label: '$(folder-opened) Browse for Zotero folder…', detail: 'Folder containing zotero.sqlite', value: '__browse__' },
       ];
       const pick = await vscode.window.showQuickPick(items, {
