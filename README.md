@@ -52,8 +52,8 @@ Every `\cite{...}` in your PDF preview is checked automatically against your loc
    ```bash
    code --install-extension stevieTheTurtle.open-scriptorium
    ```
-2. **Compile & preview** — Open any `.tex` file and press `Ctrl+Enter` (`Cmd+Enter` on macOS). Tectonic installs automatically on first use.
-3. **Connect Zotero & AI agents** *(optional, Python 3.10+)* — Run **`Open Scriptorium: Research Assistant: Set Up / Configure`** from the Command Palette.
+2. **Follow the guide** — Open a folder with `.tex` files. On a new machine the **Get Started with Open Scriptorium** walkthrough opens by itself and installs, step by step, the LaTeX engine (Tectonic), the Research Assistant (it installs Python if needed), Zotero and your AI agents, ticking each one off as it is ready. Reopen it any time with **`Open Scriptorium: Getting Started: Set Up This Machine`**, or run **`Open Scriptorium: Setup Health Check`** to see and fix what is missing.
+3. **Compile & preview** — Press `Ctrl+Enter` (`Cmd+Enter` on macOS); `Ctrl+Alt+→` jumps from the source to the PDF.
 
 ## Essential Shortcuts
 
