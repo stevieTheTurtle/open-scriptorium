@@ -9,6 +9,9 @@ All notable changes to **Open Scriptorium** are documented in this file.
 - **Python and Zotero are installed from inside the guide.** When Python 3.10+ is missing, the Research Assistant wizard installs it with `winget` (Windows) or opens python.org, and finds the new install without restarting the editor. When no Zotero library exists, **Install Zotero** opens zotero.org and waits for the library to appear; **Research Assistant: Connect / Install Zotero** does the same at any time, and syncing without a library now offers it instead of a dead-end warning.
 - **Setup Health Check** command: lists every piece with its state and fixes the one you pick. While something required is missing, a *Finish setup* item stays in the status bar.
 
+### Fixed
+- **Text in the citation popup can be copied.** `Ctrl+C` / `Cmd+C` in the PDF viewer now copies the selection directly instead of relying on VS Code to route the shortcut into the viewer, and a popup holding selected text stays open until you click elsewhere or press `Esc`.
+
 ### Changed
 - **Go to Location in PDF** compiles first when there is no SyncTeX data yet, instead of stopping with "compile the document once".
 
