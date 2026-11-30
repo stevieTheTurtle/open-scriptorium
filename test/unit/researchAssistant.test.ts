@@ -12,10 +12,12 @@ import {
   claudeConfigPaths,
   cliLauncherPath,
   detectExistingDataDir,
+  detectZoteroApp,
   detectZoteroDir,
   inspectClientRegistrations,
   installWorkspaceAgentFiles,
   readEmbeddingSettingsFromYaml,
+  readZoteroPrefsDataDir,
   registerAntigravityPlugin,
   registerClaudeCode,
   registerVsCodeUserMcp,
@@ -25,6 +27,7 @@ import {
   syncBundledSource,
   vsCodeUserMcpPath,
   writeLauncherScripts,
+  zoteroPrefsDataDirs,
 } from '../../src/researchAssistantConfig.ts';
 
 function makeTempDir(prefix: string): string {
@@ -246,6 +249,50 @@ test('installWorkspaceAgentFiles and writeLauncherScripts write UTF-8 launchers 
     assert.ok(raBat.includes('RA_API_URL=http://127.0.0.1:8080'));
     const uiBat = fs.readFileSync(path.join(paths.installDir, 'ra-ui.bat'), 'utf8');
     assert.ok(uiBat.includes('--port 8080'));
+  } finally {
+    fs.rmSync(root, { recursive: true, force: true });
+  }
+});
+
+test('readZoteroPrefsDataDir reads a custom data folder only when Zotero uses it', () => {
+  const prefs = [
+    String.raw`user_pref("extensions.zotero.dataDir", "C:\\Users\\me\\OneDrive - Uni\\ZoteroDocuments");`,
+    'user_pref("extensions.zotero.useDataDir", true);',
+  ].join('\n');
+  assert.equal(readZoteroPrefsDataDir(prefs), String.raw`C:\Users\me\OneDrive - Uni\ZoteroDocuments`);
+  assert.equal(readZoteroPrefsDataDir(prefs.replace('true', 'false')), null);
+  assert.equal(readZoteroPrefsDataDir('user_pref("extensions.zotero.useDataDir", true);'), null);
+});
+
+test('detectZoteroDir follows the data folder set in Zotero preferences', () => {
+  const home = makeTempDir('ols-home-');
+  try {
+    const custom = path.join(home, 'Elsewhere', 'MyZotero');
+    fs.mkdirSync(custom, { recursive: true });
+    fs.writeFileSync(path.join(custom, 'zotero.sqlite'), '');
+    const profile = path.join(home, 'AppData', 'Roaming', 'Zotero', 'Zotero', 'Profiles', 'abc.default');
+    fs.mkdirSync(profile, { recursive: true });
+    fs.writeFileSync(
+      path.join(profile, 'prefs.js'),
+      `user_pref("extensions.zotero.dataDir", ${JSON.stringify(custom)});\nuser_pref("extensions.zotero.useDataDir", true);\n`,
+    );
+    // a default ~/Zotero exists too, but Zotero's own setting wins
+    fs.mkdirSync(path.join(home, 'Zotero'));
+    fs.writeFileSync(path.join(home, 'Zotero', 'zotero.sqlite'), '');
+    assert.deepEqual(zoteroPrefsDataDirs(home, 'win32'), [custom]);
+    assert.equal(detectZoteroDir(home, [], 'win32'), custom);
+  } finally {
+    fs.rmSync(home, { recursive: true, force: true });
+  }
+});
+
+test('detectZoteroApp finds an installed Zotero that was never opened', () => {
+  const root = makeTempDir('ols-apps-');
+  try {
+    assert.equal(detectZoteroApp(root, 'win32', { ProgramFiles: root }), null);
+    fs.mkdirSync(path.join(root, 'Zotero'));
+    fs.writeFileSync(path.join(root, 'Zotero', 'zotero.exe'), '');
+    assert.equal(detectZoteroApp(root, 'win32', { ProgramFiles: root }), path.join(root, 'Zotero', 'zotero.exe'));
   } finally {
     fs.rmSync(root, { recursive: true, force: true });
   }

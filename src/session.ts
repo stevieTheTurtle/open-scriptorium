@@ -197,10 +197,16 @@ export class CompileSession implements vscode.Disposable {
   }
 
   private findTectonic(project: Project): { executable: string | null; configuredMissing: boolean } {
-    const config = vscode.workspace.getConfiguration(CONFIG_SECTION, project.folder?.uri);
+    return this.locateTectonic(project.folder?.uri, project.mainDir);
+  }
+
+  /** Finds Tectonic the way a build would (setting, then PATH, then the managed copy), without installing it. */
+  locateTectonic(folder?: vscode.Uri, baseDir?: string): { executable: string | null; configuredMissing: boolean } {
+    const config = vscode.workspace.getConfiguration(CONFIG_SECTION, folder);
     const setting = config.get<string>('tectonicPath', '').trim();
     if (setting) {
-      const resolved = path.isAbsolute(setting) ? setting : path.join(project.folder?.uri.fsPath ?? project.mainDir, setting);
+      const base = folder?.fsPath ?? baseDir ?? process.cwd();
+      const resolved = path.isAbsolute(setting) ? setting : path.join(base, setting);
       return existsSync(resolved) ? { executable: resolved, configuredMissing: false } : { executable: null, configuredMissing: true };
     }
     const onPath = findOnPath('tectonic');

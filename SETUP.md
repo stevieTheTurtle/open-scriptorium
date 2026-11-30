@@ -112,14 +112,14 @@ Add only the settings your project needs (all paths are relative to the workspac
 
 ## Part 2: Set Up Research Assistant (Interactive 1-Click Wizard — Humans)
 
-Inside **VS Code** or **Antigravity IDE**:
+On a new machine you normally don't need this section: the **Get Started with Open Scriptorium** walkthrough opens automatically on first launch and runs this wizard for you, along with the Tectonic, Zotero and AI agent steps. **`Open Scriptorium: Setup Health Check`** shows what is still missing at any time. To run the wizard by hand inside **VS Code** or **Antigravity IDE**:
 
 1. Open the Command Palette (`Ctrl+Shift+P` / `Cmd+Shift+P`).
 2. Run: **`Open Scriptorium: Research Assistant: Set Up / Configure`**.
 3. Follow the 5 quick prompts:
-   1. **Python 3.10+**: auto-detected (or browse/enter path).
+   1. **Python 3.10+**: auto-detected. If missing, the wizard installs it (`winget` on Windows) or opens python.org, then detects it without restarting the editor; you can also pick an existing executable.
    2. **Data Directory (`RA_DATA_DIR`)**: auto-detects an existing cloud-synced index (e.g. `OneDrive*/ZoteroDocuments/ResearchAssistant/data`) or lets you pick `~/.open-scriptorium/research-assistant/data` / browse.
-   3. **Zotero Folder (`ZOTERO_DIR`)**: auto-detects `zotero.sqlite` in `OneDrive*/ZoteroDocuments` or `~/Zotero` (or browse / skip).
+   3. **Zotero Folder (`ZOTERO_DIR`)**: auto-detects `zotero.sqlite` in `OneDrive*/ZoteroDocuments` or `~/Zotero`. If Zotero is not installed, **Install Zotero** opens zotero.org and waits until its library appears (or browse / skip; **`Research Assistant: Connect / Install Zotero`** does the same later).
    4. **Embedding Provider**: pick `sentence_transformers` (fully offline, default) or `ollama` (`nomic-embed-text`, pre-filled from an existing `config.yaml` if detected).
    5. **AI Clients to Register**: multi-select any combination of:
       - **Antigravity IDE** — creates the plugin `~/.gemini/config/plugins/open-scriptorium-research/` (`citation-evidence` skill + always-on rules targeting the `ra` CLI, plus `mcp_config.json` when `openScriptorium.researchAssistant.mcpFallback` is enabled)

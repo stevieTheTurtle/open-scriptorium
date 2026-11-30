@@ -1229,8 +1229,15 @@ function citeProvenanceHtml(citedIn) {
   return `<div class="cite-tip-warn">This paper is not in Zotero. Second-hand: it is cited by these papers in your library<ul>${rows}</ul>${more}</div>`;
 }
 
+/** Text selected inside the citation tooltip, or '' when the selection is elsewhere. */
+function citeTipSelection() {
+  const sel = window.getSelection();
+  if (!cites.tip || !sel || sel.isCollapsed) return '';
+  return cites.tip.contains(sel.anchorNode) || cites.tip.contains(sel.focusNode) ? sel.toString() : '';
+}
+
 function scheduleHideCiteTip() {
-  if (cites.hideTimer || cites.overTip) return;
+  if (cites.hideTimer || cites.overTip || citeTipSelection()) return;
   cites.hideTimer = setTimeout(hideCiteTip, 350);
 }
 
@@ -1325,6 +1332,7 @@ function setupCitationTooltips() {
     raf = requestAnimationFrame(() => {
       raf = 0;
       const hit = citeLinkAt(lastEvt);
+      if (citeTipSelection()) return; // pinned while its text is selected; a click elsewhere closes it
       if (!hit) {
         if (!cites.current) return;
         if (cites.tip.classList.contains('visible')) scheduleHideCiteTip();
@@ -1475,8 +1483,34 @@ dom.viewer.addEventListener('dblclick', (event) => {
   );
 });
 
+function copySelectionText(text) {
+  if (!text) return;
+  if (navigator.clipboard?.writeText) {
+    navigator.clipboard.writeText(text).catch(() => document.execCommand('copy'));
+  } else {
+    document.execCommand('copy');
+  }
+}
+
+document.addEventListener('copy', (event) => {
+  const text = window.getSelection()?.toString() ?? '';
+  if (!text || !event.clipboardData) return;
+  event.clipboardData.setData('text/plain', text);
+  event.preventDefault();
+});
+
 // Keyboard shortcuts: Ctrl+F / Cmd+F for find, Escape to close find bar, Alt+Left to go back from PDF link jump.
 window.addEventListener('keydown', (event) => {
+  const inField = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
+  if ((event.ctrlKey || event.metaKey) && !event.altKey && !event.shiftKey && event.key.toLowerCase() === 'c' && !inField) {
+    const text = window.getSelection()?.toString() ?? '';
+    if (text) {
+      event.preventDefault();
+      copySelectionText(text);
+    }
+    return;
+  }
+  if (event.key === 'Escape' && cites.tip?.classList.contains('visible')) hideCiteTip();
   if (event.key === 'Control' || event.key === 'Meta') {
     if (lastMouseEvent) updateCtrlLinkCursor({ ...lastMouseEvent, target: lastMouseEvent.target, clientX: lastMouseEvent.clientX, clientY: lastMouseEvent.clientY, ctrlKey: true, metaKey: true });
   } else if ((event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'f') {
@@ -1733,6 +1767,10 @@ dom['ctx-copy-selection']?.addEventListener('click', () => {
 
 document.addEventListener('mousedown', (event) => {
   const target = event.target;
+  if (cites.tip && !cites.tip.contains(target) && citeTipSelection()) {
+    window.getSelection()?.removeAllRanges();
+    hideCiteTip();
+  }
   if (
     !dom['selection-action']?.contains(target) &&
     !dom['pdf-context-menu']?.contains(target)
