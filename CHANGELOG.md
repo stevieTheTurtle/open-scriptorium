@@ -2,7 +2,7 @@
 
 All notable changes to **Open Scriptorium** are documented in this file.
 
-## [Unreleased]
+## [0.6.0] - 2026-11-30
 
 ### Added
 - **Guided setup on a new machine.** A *Get Started with Open Scriptorium* walkthrough opens the first time the extension runs on a PC that is missing Tectonic or the Research Assistant, and walks through the LaTeX engine, the Research Assistant and paper index, Zotero, AI agent registration and the first compile, ticking each step off as it is detected. Reopen it with **Getting Started: Set Up This Machine**.
