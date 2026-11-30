@@ -56,7 +56,8 @@
     "onCommand:openScriptorium.researchAssistant.syncZotero",
     "onCommand:openScriptorium.researchAssistant.openWebUi",
     "onCommand:openScriptorium.researchAssistant.registerClients",
-    "onCommand:openScriptorium.researchAssistant.installWorkspaceSkill"
+    "onCommand:openScriptorium.researchAssistant.installWorkspaceSkill",
+    "onCommand:openScriptorium.researchAssistant.setupZotero"
   ],
   "capabilities": {
     "untrustedWorkspaces": {
@@ -177,6 +178,12 @@
         "title": "Research Assistant: Status & Actions",
         "category": "Open Scriptorium",
         "icon": "$(library)"
+      },
+      {
+        "command": "openScriptorium.researchAssistant.setupZotero",
+        "title": "Research Assistant: Connect / Install Zotero",
+        "category": "Open Scriptorium",
+        "icon": "$(book)"
       },
       {
         "command": "openScriptorium.researchAssistant.syncZotero",
@@ -598,7 +605,7 @@
           {
             "id": "researchAssistant",
             "title": "Set up the Research Assistant",
-            "description": "The local paper index behind citation checks, **Find Supporting Citation** and the `ra` CLI for AI agents. The wizard finds Python 3.10+, creates its environment, and can reuse a library already shared through OneDrive.\n[Run the setup wizard](command:openScriptorium.researchAssistant.setup)",
+            "description": "The local paper index behind citation checks, **Find Supporting Citation** and the `ra` CLI for AI agents. One wizard does it all: it installs Python if needed, reuses a library already shared through OneDrive, connects Zotero and registers your AI agents.\n[Run the setup wizard](command:openScriptorium.researchAssistant.setup)",
             "media": {
               "markdown": "media/walkthrough/researchAssistant.md"
             },
@@ -610,7 +617,7 @@
           {
             "id": "zotero",
             "title": "Connect Zotero",
-            "description": "Your Zotero PDFs become the evidence for every citation. New PDFs are indexed within seconds of being added.\n[Sync Zotero now](command:openScriptorium.researchAssistant.syncZotero)",
+            "description": "Your Zotero PDFs become the evidence for every citation. If Zotero is not installed yet, this step takes you through installing it, then indexes your library. New PDFs are picked up within seconds.\n[Connect Zotero](command:openScriptorium.researchAssistant.setupZotero)",
             "media": {
               "markdown": "media/walkthrough/zotero.md"
             },
@@ -622,7 +629,7 @@
           {
             "id": "agents",
             "title": "Connect your AI agents",
-            "description": "Install the citation-evidence skill (and optionally MCP) for Antigravity, Claude Code and VS Code, so agents back every citation with a verbatim quote.\n[Register AI agents](command:openScriptorium.researchAssistant.registerClients)",
+            "description": "Pick which agents to connect (Antigravity, Claude Code, VS Code). Each gets the citation-evidence skill, so it backs every citation with a verbatim quote from your papers.\n[Choose AI agents](command:openScriptorium.researchAssistant.registerClients)",
             "media": {
               "markdown": "media/walkthrough/agents.md"
             },

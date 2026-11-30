@@ -74,7 +74,7 @@ export function setupSteps(facts: SetupFacts): SetupStep[] {
       done: !ra || Boolean(facts.zoteroDir),
       required: false,
       detail: !ra ? 'Research Assistant disabled' : facts.zoteroDir ?? 'zotero.sqlite not found',
-      command: facts.venvReady ? 'openScriptorium.researchAssistant.syncZotero' : 'openScriptorium.researchAssistant.setup',
+      command: 'openScriptorium.researchAssistant.setupZotero',
     },
     {
       id: 'agents',

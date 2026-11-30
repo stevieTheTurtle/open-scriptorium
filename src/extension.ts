@@ -351,6 +351,7 @@ export function activate(context: vscode.ExtensionContext): ExtensionApi {
     vscode.commands.registerCommand('openScriptorium.researchAssistant.setup', () => researchAssistant.setupWizard().finally(() => onboarding.refresh())),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.status', () => researchAssistant.showStatus()),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.syncZotero', () => researchAssistant.syncZotero(false)),
+    vscode.commands.registerCommand('openScriptorium.researchAssistant.setupZotero', () => researchAssistant.setupZotero().finally(() => onboarding.refresh())),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.openWebUi', () => researchAssistant.openWebUi()),
     vscode.commands.registerCommand('openScriptorium.researchAssistant.registerClients', () => researchAssistant.registerClientsInteractive().finally(() => onboarding.refresh())),
     vscode.commands.registerCommand('openScriptorium.gettingStarted', () => onboarding.openGuide()),

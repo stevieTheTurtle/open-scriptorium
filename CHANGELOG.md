@@ -6,6 +6,7 @@ All notable changes to **Open Scriptorium** are documented in this file.
 
 ### Added
 - **Guided setup on a new machine.** A *Get Started with Open Scriptorium* walkthrough opens the first time the extension runs on a PC that is missing Tectonic or the Research Assistant, and walks through the LaTeX engine, the Research Assistant and paper index, Zotero, AI agent registration and the first compile, ticking each step off as it is detected. Reopen it with **Getting Started: Set Up This Machine**.
+- **Python and Zotero are installed from inside the guide.** When Python 3.10+ is missing, the Research Assistant wizard installs it with `winget` (Windows) or opens python.org, and finds the new install without restarting the editor. When no Zotero library exists, **Install Zotero** opens zotero.org and waits for the library to appear; **Research Assistant: Connect / Install Zotero** does the same at any time, and syncing without a library now offers it instead of a dead-end warning.
 - **Setup Health Check** command: lists every piece with its state and fixes the one you pick. While something required is missing, a *Finish setup* item stays in the status bar.
 
 ### Changed

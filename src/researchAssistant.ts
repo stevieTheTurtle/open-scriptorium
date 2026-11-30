@@ -161,11 +161,99 @@ async function waitForUrl(
   return false;
 }
 
+const PYTHON_DOWNLOAD_URL = 'https://www.python.org/downloads/';
+const ZOTERO_DOWNLOAD_URL = 'https://www.zotero.org/download/';
+
+/** Walks the user through installing Python 3.10+ (winget on Windows, python.org elsewhere) or pointing at one. */
+async function guidePythonInstall(): Promise<{ cmd: string; argsPrefix: string[]; version: string } | null> {
+  const title = 'Research Assistant Setup (1/5): Python 3.10+';
+  for (;;) {
+    const items: Array<vscode.QuickPickItem & { value: 'winget' | 'web' | 'path' }> = [];
+    if (process.platform === 'win32' && findOnPath('winget')) {
+      items.push({
+        label: '$(terminal) Install Python 3.12 now',
+        detail: 'Runs "winget install Python.Python.3.12" in a terminal (about a minute)',
+        value: 'winget',
+      });
+    }
+    items.push(
+      { label: '$(cloud-download) Download from python.org', detail: 'Install it, then come back here', value: 'web' },
+      { label: '$(folder-opened) I already have it: choose the python executable…', value: 'path' },
+    );
+    const pick = await vscode.window.showQuickPick(items, {
+      title,
+      placeHolder: 'Python 3.10 or newer is needed for the Research Assistant and was not found',
+      ignoreFocusOut: true,
+    });
+    if (!pick) return null;
+
+    if (pick.value === 'path') {
+      const uris = await vscode.window.showOpenDialog({
+        canSelectMany: false,
+        openLabel: 'Use this Python',
+        filters: process.platform === 'win32' ? { Python: ['exe'] } : undefined,
+      });
+      if (!uris?.length) continue;
+      const verified = await detectPython310Plus(uris[0].fsPath);
+      if (verified) return verified;
+      void vscode.window.showErrorMessage(`Open Scriptorium: "${uris[0].fsPath}" is not a working Python 3.10+ executable.`);
+      continue;
+    }
+
+    if (pick.value === 'winget') {
+      const terminal = vscode.window.createTerminal({ name: 'Install Python' });
+      terminal.show();
+      terminal.sendText('winget install -e --id Python.Python.3.12 --scope user --accept-package-agreements --accept-source-agreements');
+    } else {
+      await vscode.env.openExternal(vscode.Uri.parse(PYTHON_DOWNLOAD_URL));
+    }
+    const go = await vscode.window.showInformationMessage(
+      'Install Python, then click Continue. (On Windows, tick "Add python.exe to PATH" if the installer asks.)',
+      { modal: true },
+      'Continue',
+    );
+    if (go !== 'Continue') return null;
+    const found = await detectPython310Plus();
+    if (found) {
+      void vscode.window.showInformationMessage(`Open Scriptorium: found Python ${found.version}.`);
+      return found;
+    }
+    void vscode.window.showWarningMessage('Python 3.10+ is still not found. Try again or choose the executable.');
+  }
+}
+
+/** Opens the Zotero download page and waits until a Zotero data folder appears. Returns it, or null to skip. */
+async function guideZoteroInstall(home: string, extra: string[]): Promise<string | null> {
+  await vscode.env.openExternal(vscode.Uri.parse(ZOTERO_DOWNLOAD_URL));
+  for (;;) {
+    const go = await vscode.window.showInformationMessage(
+      'Install Zotero and open it once (it creates its library folder on first start), then click Continue. ' +
+        'Tip: the Better BibTeX plugin gives every item the citation key you use in \\cite{...}.',
+      { modal: true },
+      'Continue',
+      'Skip Zotero for now',
+    );
+    if (go !== 'Continue') return null;
+    const dir = detectZoteroDir(home, extra.filter(Boolean));
+    if (dir) {
+      void vscode.window.showInformationMessage(`Open Scriptorium: found the Zotero library at ${dir}.`);
+      return dir;
+    }
+    void vscode.window.showWarningMessage('No Zotero library found yet. Make sure Zotero has been started once.');
+  }
+}
+
 export async function detectPython310Plus(preferred?: string): Promise<{ cmd: string; argsPrefix: string[]; version: string } | null> {
   const candidates: Array<{ cmd: string; argsPrefix: string[] }> = [];
   if (preferred?.trim()) candidates.push({ cmd: preferred.trim(), argsPrefix: [] });
   if (process.platform === 'win32') {
     candidates.push({ cmd: 'python', argsPrefix: [] }, { cmd: 'py', argsPrefix: ['-3'] }, { cmd: 'python3', argsPrefix: [] });
+    // A Python installed while the editor is open is not on this process's PATH yet: look where installers put it.
+    for (const root of [path.join(process.env.LOCALAPPDATA ?? '', 'Programs', 'Python'), process.env.ProgramFiles ?? '']) {
+      if (!root || !fs.existsSync(root)) continue;
+      const dirs = fs.readdirSync(root).filter((d) => /^Python3\d+$/i.test(d)).sort((a, b) => Number(b.slice(7)) - Number(a.slice(7)));
+      for (const d of dirs) candidates.push({ cmd: path.join(root, d, 'python.exe'), argsPrefix: [] });
+    }
   } else {
     candidates.push({ cmd: 'python3', argsPrefix: [] }, { cmd: 'python', argsPrefix: [] });
   }
@@ -423,17 +511,8 @@ export class ResearchAssistantService implements vscode.Disposable {
     let pythonCmd = detectedPy?.cmd ?? '';
     let pythonArgsPrefix = detectedPy?.argsPrefix ?? [];
     if (!detectedPy) {
-      const entered = await vscode.window.showInputBox({
-        title: 'Research Assistant Setup (1/5): Python 3.10+',
-        prompt: 'Python 3.10+ was not found on PATH. Enter the path to python.exe / python3.',
-        placeHolder: process.platform === 'win32' ? 'C:\\Python312\\python.exe' : '/usr/bin/python3',
-      });
-      if (!entered) return;
-      const verified = await detectPython310Plus(entered);
-      if (!verified) {
-        void vscode.window.showErrorMessage(`Open Scriptorium: "${entered}" is not a working Python 3.10+ executable.`);
-        return;
-      }
+      const verified = await guidePythonInstall();
+      if (!verified) return;
       pythonCmd = verified.cmd;
       pythonArgsPrefix = verified.argsPrefix;
     }
@@ -490,6 +569,13 @@ export class ResearchAssistantService implements vscode.Disposable {
         value: detectedZotero,
       });
     }
+    if (!detectedZotero) {
+      zoteroItems.push({
+        label: '$(cloud-download) Install Zotero',
+        detail: 'Opens zotero.org; setup continues once Zotero has been installed and opened once',
+        value: '__install__',
+      });
+    }
     zoteroItems.push(
       { label: '$(folder-opened) Browse for Zotero folder…', detail: 'Folder containing zotero.sqlite', value: '__browse__' },
       { label: '$(circle-slash) Skip Zotero sync for now', value: '' },
@@ -500,6 +586,9 @@ export class ResearchAssistantService implements vscode.Disposable {
     });
     if (!zoteroPick) return;
     let chosenZoteroDir = zoteroPick.value;
+    if (chosenZoteroDir === '__install__') {
+      chosenZoteroDir = (await guideZoteroInstall(home, [currentSettings.zoteroDir])) ?? '';
+    }
     if (chosenZoteroDir === '__browse__') {
       const uris = await vscode.window.showOpenDialog({
         canSelectFiles: false,
@@ -853,6 +942,52 @@ export class ResearchAssistantService implements vscode.Disposable {
   }
 
   /** Runs incremental Zotero PDF sync into the Research Assistant index. */
+  /** Guided Zotero step: installs the Research Assistant first if needed, finds or installs Zotero, then syncs. */
+  async setupZotero(): Promise<boolean> {
+    const paths = this.getPaths();
+    if (!fs.existsSync(paths.venvPython)) {
+      await this.setupWizard(); // includes the Zotero step
+      return false;
+    }
+    if (!paths.zoteroDir || !fs.existsSync(path.join(paths.zoteroDir, 'zotero.sqlite'))) {
+      const settings = this.getSettings();
+      const items: Array<vscode.QuickPickItem & { value: string }> = [
+        {
+          label: '$(cloud-download) Install Zotero',
+          detail: 'Opens zotero.org; continues once Zotero has been installed and opened once',
+          value: '__install__',
+        },
+        { label: '$(folder-opened) Browse for Zotero folder…', detail: 'Folder containing zotero.sqlite', value: '__browse__' },
+      ];
+      const pick = await vscode.window.showQuickPick(items, {
+        title: 'Connect Zotero',
+        placeHolder: 'No Zotero library (zotero.sqlite) was found on this machine',
+      });
+      if (!pick) return false;
+      let dir: string | null = null;
+      if (pick.value === '__install__') dir = await guideZoteroInstall(os.homedir(), [settings.zoteroDir]);
+      if (pick.value === '__browse__') {
+        const uris = await vscode.window.showOpenDialog({
+          canSelectFiles: false,
+          canSelectFolders: true,
+          canSelectMany: false,
+          openLabel: 'Select Zotero folder (containing zotero.sqlite)',
+        });
+        dir = uris?.[0]?.fsPath ?? null;
+        if (dir && !fs.existsSync(path.join(dir, 'zotero.sqlite'))) {
+          void vscode.window.showErrorMessage(`Open Scriptorium: no zotero.sqlite in ${dir}.`);
+          return false;
+        }
+      }
+      if (!dir) return false;
+      await vscode.workspace
+        .getConfiguration(CONFIG_SECTION)
+        .update('researchAssistant.zoteroDir', dir, vscode.ConfigurationTarget.Global);
+      this.restartPeriodicSync();
+    }
+    return this.syncZotero(false);
+  }
+
   async syncZotero(silent = false): Promise<boolean> {
     if (this.syncRunning) {
       if (!silent) void vscode.window.showInformationMessage('Research Assistant: Zotero sync is already running.');
@@ -871,9 +1006,11 @@ export class ResearchAssistantService implements vscode.Disposable {
     }
     if (!paths.zoteroDir || !fs.existsSync(path.join(paths.zoteroDir, 'zotero.sqlite'))) {
       if (!silent) {
-        void vscode.window.showWarningMessage(
-          'Research Assistant: Zotero folder (containing zotero.sqlite) is not configured. Run Setup or set openScriptorium.researchAssistant.zoteroDir.',
+        const go = await vscode.window.showWarningMessage(
+          'Research Assistant: no Zotero library found on this machine yet.',
+          'Set Up Zotero',
         );
+        if (go === 'Set Up Zotero') return this.setupZotero();
       }
       return false;
     }
