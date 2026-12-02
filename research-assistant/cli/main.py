@@ -1050,5 +1050,207 @@ def bib_get_cmd(
     print(entry["raw"])
 
 
+# ─── zotero (Zotero 10+ read-only inspection & guarded JS generators) ────────
+
+zotero_app = typer.Typer(
+    name="zotero",
+    help="Read-only Zotero 10+ inspection (DB copy) and guarded Run-JavaScript generators.",
+    add_completion=False,
+)
+app.add_typer(zotero_app)
+
+
+@zotero_app.command(name="info")
+def zotero_info_cmd(
+    zotero_dir: Optional[Path] = typer.Option(None, "--zotero-dir", help="Zotero data directory (auto-detected if omitted)"),
+    json_out: bool = typer.Option(False, "--json", help="Output JSON"),
+):
+    """Show detected Zotero data folder, citation key coverage, and Local API status."""
+    from cli.zotero import get_zotero_info, resolve_zotero_dir
+
+    try:
+        zdir = resolve_zotero_dir(zotero_dir)
+    except FileNotFoundError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    info = get_zotero_info(zdir)
+    if json_out:
+        print(json.dumps(info, indent=2, ensure_ascii=False))
+        return
+    print(f"Zotero dir:      {info['zotero_dir']}")
+    print(f"PDF items:       {info['pdf_items']} ({info['with_citation_key']} with Citation Key, {info['without_citation_key']} without)")
+    print(f"Collections:     {info['collections']}")
+    print(f"Local API:       {'reachable (127.0.0.1:23119)' if info['local_api_reachable'] else 'offline (Zotero closed or Local API off)'}")
+
+
+@zotero_app.command(name="scan")
+def zotero_scan_cmd(
+    all_items: bool = typer.Option(False, "--all", help="Include every keyless PDF item (default: last 7 days)"),
+    days: int = typer.Option(7, "--days", help="Lookback window in days when --all is not set"),
+    zotero_dir: Optional[Path] = typer.Option(None, "--zotero-dir", help="Zotero data directory (auto-detected if omitted)"),
+    out: Optional[Path] = typer.Option(None, "--out", "-o", help="Write scanned items JSON to this path"),
+    json_out: bool = typer.Option(False, "--json", help="Print items as JSON"),
+):
+    """List PDF-bearing Zotero items that have no native Citation Key."""
+    from cli.zotero import resolve_zotero_dir, scan_keyless_items
+
+    try:
+        zdir = resolve_zotero_dir(zotero_dir)
+    except FileNotFoundError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    items = scan_keyless_items(zdir, all_items=all_items, days=days)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(items, ensure_ascii=False, indent=1), encoding="utf-8")
+    if json_out:
+        print(json.dumps(items, indent=2, ensure_ascii=False))
+        return
+    if not items:
+        print(f"0 items without citation key in {zdir}" + (f" -> {out}" if out else ""))
+        return
+    for it in items:
+        id_hint = f" [doi:{it['doi']}]" if it.get("doi") else (f" [arxiv:{it['arxiv']}]" if it.get("arxiv") else "")
+        print(f"- {it['key']}  {it.get('author') or '?'} | {it.get('title') or '(untitled)'}{id_hint}")
+    print(f"\n{len(items)} items without citation key" + (f" -> {out}" if out else ""))
+
+
+@zotero_app.command(name="match")
+def zotero_match_cmd(
+    items_json: Optional[Path] = typer.Argument(None, help="Optional items JSON from `scan` (scans live DB copy if omitted)"),
+    bib: Optional[Path] = typer.Option(None, "--bib", help="Explicit .bib file (auto-discovers workspace .bib files if omitted)"),
+    zotero_dir: Optional[Path] = typer.Option(None, "--zotero-dir", help="Zotero data directory (auto-detected if omitted)"),
+    all_items: bool = typer.Option(False, "--all", help="Scan all keyless PDF items when items_json is omitted"),
+    days: int = typer.Option(7, "--days", help="Lookback window in days when scanning"),
+    out: Optional[Path] = typer.Option(None, "--out", "-o", help="Write mapping JSON to this path"),
+    json_out: bool = typer.Option(False, "--json", help="Print mapping as JSON"),
+):
+    """Match keyless Zotero items to workspace .bib entries (by DOI, arXiv ID, or title + author)."""
+    from cli.zotero import (
+        existing_zotero_citekeys,
+        match_items_to_bib,
+        resolve_bib_paths,
+        resolve_zotero_dir,
+        scan_keyless_items,
+    )
+
+    bib_paths = resolve_bib_paths(bib)
+    if not bib_paths:
+        print("Error: no .bib files found. Pass --bib <path>.", file=sys.stderr)
+        raise typer.Exit(1)
+
+    taken: set[str] = set()
+    try:
+        zdir = resolve_zotero_dir(zotero_dir)
+        taken = existing_zotero_citekeys(zdir)
+    except FileNotFoundError as exc:
+        if items_json is None:
+            print(f"Error: {exc}", file=sys.stderr)
+            raise typer.Exit(1)
+        zdir = None
+
+    if items_json is not None:
+        items = json.loads(items_json.read_text(encoding="utf-8"))
+    else:
+        assert zdir is not None
+        items = scan_keyless_items(zdir, all_items=all_items, days=days)
+
+    result = match_items_to_bib(items, bib_paths, taken_keys=taken)
+    if out is not None:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(json.dumps(result, ensure_ascii=False, indent=1), encoding="utf-8")
+    if json_out:
+        print(json.dumps(result, indent=2, ensure_ascii=False))
+        return
+
+    for r in sorted(result, key=lambda x: (x["confident"], x["score"])):
+        flag = "OK    " if r["confident"] else "REVIEW"
+        via = f" [{r['matchedBy']}]" if r["matchedBy"] != "title" else ""
+        taken_flag = " [KEY TAKEN]" if r.get("keyTaken") else ""
+        print(
+            f'{flag} {r["score"]:.2f} {"A" if r["authorMatch"] else "-"} {r["key"]} -> {r["bibKey"]}{via}{taken_flag}\n'
+            f'        Zotero: {r["title"]}\n        Bib:    {r["bibTitle"]}'
+        )
+    conf = sum(1 for r in result if r["confident"])
+    rev = len(result) - conf
+    print(f"\n{conf} confident, {rev} to review" + (f" -> {out}" if out else ""))
+
+
+@zotero_app.command(name="citekeys-js")
+def zotero_citekeys_js_cmd(
+    mapping_json: Path = typer.Argument(..., help="Mapping JSON written by `ra zotero match --out ...`"),
+    out_dir: Path = typer.Argument(..., help="Directory where apply_citekeys.js and undo_citekeys.js will be written"),
+    accept: str = typer.Option("", "--accept", help="Comma-separated extra Zotero item keys to accept from REVIEW"),
+    titles: Optional[Path] = typer.Option(None, "--titles", help='Optional JSON map {"<zoteroKey>": "<clean title>"}'),
+):
+    """Generate guarded apply_citekeys.js and undo_citekeys.js for Zotero Run JavaScript."""
+    from cli.zotero import write_citekeys_js
+
+    mapping = json.loads(mapping_json.read_text(encoding="utf-8"))
+    accept_set = {k.strip() for k in accept.split(",") if k.strip()}
+    titles_map = json.loads(titles.read_text(encoding="utf-8")) if titles else {}
+    apply_path, undo_path, changes = write_citekeys_js(mapping, out_dir, accept=accept_set, titles=titles_map)
+    n_titles = sum(1 for c in changes if c.get("newTitle"))
+    print(f"{len(changes)} changes ({n_titles} title fixes) -> {apply_path} (+ {undo_path.name})")
+
+
+@zotero_app.command(name="autokeys")
+def zotero_autokeys_cmd(
+    out_dir: Path = typer.Argument(..., help="Directory where apply_autokeys.js and undo_autokeys.js will be written"),
+    bib: Optional[Path] = typer.Option(None, "--bib", help="Optional .bib file whose keys should be reserved (auto-discovered if omitted)"),
+    no_bib: bool = typer.Option(False, "--no-bib", help="Do not reserve keys from workspace .bib files"),
+    exclude: str = typer.Option("", "--exclude", help="Comma-separated Zotero item keys to skip"),
+    zotero_dir: Optional[Path] = typer.Option(None, "--zotero-dir", help="Zotero data directory (auto-detected if omitted)"),
+    json_out: bool = typer.Option(False, "--json", help="Output generated key assignments as JSON"),
+):
+    """Generate Better-BibTeX-style citation keys for remaining keyless Zotero items."""
+    from cli.zotero import generate_autokeys_js, resolve_bib_paths, resolve_zotero_dir
+
+    try:
+        zdir = resolve_zotero_dir(zotero_dir)
+    except FileNotFoundError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    bib_paths = [] if no_bib else resolve_bib_paths(bib)
+    exclude_set = {k.strip() for k in exclude.split(",") if k.strip()}
+    apply_path, undo_path, changes = generate_autokeys_js(zdir, out_dir, bib_paths=bib_paths, exclude=exclude_set)
+    if json_out:
+        print(json.dumps({"apply": str(apply_path), "undo": str(undo_path), "changes": changes}, indent=2, ensure_ascii=False))
+        return
+    for ch in changes:
+        clash = "  [CLASH - check duplicate]" if ch.get("clashed") else ""
+        print(f'{ch["citationKey"]:<45} {ch["expectTitle"]}{clash}')
+    print(f"\n{len(changes)} items -> {apply_path} (+ {undo_path.name})")
+
+
+@zotero_app.command(name="collections")
+def zotero_collections_cmd(
+    zotero_dir: Optional[Path] = typer.Option(None, "--zotero-dir", help="Zotero data directory (auto-detected if omitted)"),
+    json_out: bool = typer.Option(False, "--json", help="Output JSON"),
+):
+    """Print the Zotero collection tree with keys, live item counts, and trash flags."""
+    from cli.zotero import list_collections, resolve_zotero_dir
+
+    try:
+        zdir = resolve_zotero_dir(zotero_dir)
+    except FileNotFoundError as exc:
+        print(f"Error: {exc}", file=sys.stderr)
+        raise typer.Exit(1)
+
+    cols = list_collections(zdir)
+    if json_out:
+        print(json.dumps(cols, indent=2, ensure_ascii=False))
+        return
+    if not cols:
+        print("No collections found.")
+        return
+    for c in cols:
+        trash = "  (in trash)" if c["trashed"] else ""
+        print(f'{"  " * c["depth"]}- {c["name"]}  [{c["key"]}] {c["items"]} items{trash}')
+
+
 if __name__ == "__main__":
     app()
