@@ -2,7 +2,7 @@
 
 Claude Code registers this via:
     claude mcp add --scope user research-assistant -- \\
-        C:\\Users\\stefa\\Desktop\\ResearchAssistant\\.venv\\Scripts\\python.exe -m mcp_server
+        ~/.open-scriptorium/research-assistant/.venv/bin/python -m mcp_server
 """
 from __future__ import annotations
 
