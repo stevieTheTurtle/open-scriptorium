@@ -2,6 +2,16 @@
 
 All notable changes to **Open Scriptorium** are documented in this file.
 
+## [0.7.0] - 2026-12-02
+
+### Added
+- **DOI and arXiv ID citation verification.** `zotero_sync.py` now indexes normalized `doi:...` and `arxiv:...` tags (including DataCite `10.48550/arXiv.*` bridging and Zotero `prefs.js` auto-detection), and `citation_status.py` matches BibTeX entries by `@citekey`, DOI, arXiv ID (`eprint`/`url`/`doi`), HTML- and ligature-cleaned titles, and split-word titles with first-author verification—dramatically reducing false-unverified citations even without Better BibTeX.
+- **`ra zotero` CLI subcommands.** Pure-stdlib `ra zotero info|scan|match|citekeys-js|autokeys|collections` commands read from a temporary copy of `zotero.sqlite` (never touching the live DB), auto-detect Zotero and workspace `.bib` files, match by DOI/arXiv/title, flag key collisions, and generate guarded apply/undo scripts for Zotero 10's *Run JavaScript* console.
+- **Bundled `zotero-library` agent skill.** Installed alongside `citation-evidence` for Antigravity, Claude Code (`~/.claude/skills/`), and workspace `.agents/skills/`, guiding agents to safely backfill missing native Zotero 10+ Citation Keys, clean garbled PDF titles, and reorganize collections with dry-run + undo scripts after user approval.
+
+### Changed
+- Updated the Zotero walkthrough, `SETUP.md`, and `docs/REFERENCE.md` to recommend Better BibTeX on Zotero 10+ (populates Zotero's native Citation Key field automatically) while documenting DOI/arXiv fallback matching and `ra zotero`.
+
 ## [0.6.0] - 2026-11-30
 
 ### Added
