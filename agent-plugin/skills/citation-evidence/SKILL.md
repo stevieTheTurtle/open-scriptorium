@@ -52,7 +52,7 @@ Use `--compact` / `--top-k` to keep outputs tight and save tokens.
 Whenever you add a `\cite{key}` (`\citep`, `\citet`, `\citealp`, etc.) to any
 `.tex` file, in the **same turn**, record a verbatim evidence note with
 `{{RA_CLI_CMD}} notes add ...` (targeting `openScriptorium.citations.notesFile`,
-e.g. `01_Thesis_meta/references.notes.json`):
+e.g. `notes/references.notes.json`):
 
 ```json
 {
@@ -60,7 +60,7 @@ e.g. `01_Thesis_meta/references.notes.json`):
     {
       "quote": "<1-2 sentences copied VERBATIM from the cited paper that support the claim>",
       "page": 12,
-      "file": "chapters/02_background/02_background.tex",
+      "file": "chapters/background.tex",
       "claim": "<the prose phrase the citation supports>",
       "paper_id": "<research-assistant Paper ID>",
       "added": "YYYY-MM-DD"

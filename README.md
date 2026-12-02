@@ -25,8 +25,8 @@
 
 ## Everything in One Studio
 
-- **Built for AI-assisted research** — Connects Antigravity, Claude Code, and VS Code directly to your papers via a fast local `ra` CLI, opt-in [MCP](https://modelcontextprotocol.io/) server, and citation-evidence rules so agents never hallucinate references.
-- **Zotero-grounded citations** — Syncs your [Zotero](https://www.zotero.org/) PDFs read-only and verifies every citation in the PDF (verified with verbatim quote + page tooltips, second-hand, or unverified).
+- **Built for AI-assisted research** — Connects Antigravity, Claude Code, and VS Code directly to your papers via a fast local `ra` CLI, opt-in [MCP](https://modelcontextprotocol.io/) server, and bundled `citation-evidence` + `zotero-library` skills so agents never hallucinate references.
+- **Zotero-grounded citations** — Syncs your [Zotero](https://www.zotero.org/) PDFs read-only and verifies every citation by `@citekey`, DOI, arXiv ID, or title + author (verified with verbatim quote + page tooltips, second-hand, or unverified).
 - **Find supporting citations (`Ctrl+Alt+C`)** — Highlight any claim to search and locally rerank your library, then insert `\cite{...}` with verbatim evidence in one click.
 - **Bundled local LaTeX studio** — Auto-installs [Tectonic](https://tectonic-typesetting.github.io/) on first compile, with Problems-panel diagnostics, `\cite`/`\ref` completion, and flicker-free rebuilds.
 - **Native PDF preview & exact-word SyncTeX** — Offline PDF.js tab with outline, in-PDF search (`Ctrl+F`), `Ctrl+Click` hyperlinks, and two-way source jump.
@@ -40,7 +40,7 @@
 
 Every `\cite{...}` in your PDF preview is checked automatically against your local Zotero index and `references.notes.json`:
 
-- **Verified** — Matched to an indexed PDF in Zotero; hovering reveals bibliographic metadata alongside the verbatim supporting quote and exact page number.
+- **Verified** — Matched to an indexed PDF in Zotero (via `@citekey`, DOI, arXiv ID, or title + author); hovering reveals bibliographic metadata alongside the verbatim supporting quote and exact page number.
 - **Second-hand (amber)** — Not yet in your Zotero library, but cited by other indexed papers; hovering lists the citing papers and extracted citing phrases.
 - **Unverified (crimson)** — Not indexed and unmentioned across your library; clears automatically once added to Zotero and synced.
 

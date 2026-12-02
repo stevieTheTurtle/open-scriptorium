@@ -480,7 +480,7 @@
           "type": "string",
           "default": "",
           "scope": "resource",
-          "markdownDescription": "Path to a citation evidence notes JSON file (e.g. `01_Thesis_meta/references.notes.json`), relative to the workspace folder. Sibling `<bib>.notes.json` files are also loaded automatically."
+          "markdownDescription": "Path to a citation evidence notes JSON file (e.g. `notes/references.notes.json`), relative to the workspace folder. Sibling `<bib>.notes.json` files are also loaded automatically."
         },
         "openScriptorium.citations.statusFile": {
           "type": "string",
@@ -629,7 +629,7 @@
           {
             "id": "agents",
             "title": "Connect your AI agents",
-            "description": "Pick which agents to connect (Antigravity, Claude Code, VS Code). Each gets the citation-evidence skill, so it backs every citation with a verbatim quote from your papers.\n[Choose AI agents](command:openScriptorium.researchAssistant.registerClients)",
+            "description": "Pick which agents to connect (Antigravity, Claude Code, VS Code). Each gets the `citation-evidence` and `zotero-library` skills, so it backs every citation with a verbatim quote from your papers and can safely maintain Zotero 10+ libraries.\n[Choose AI agents](command:openScriptorium.researchAssistant.registerClients)",
             "media": {
               "markdown": "media/walkthrough/agents.md"
             },

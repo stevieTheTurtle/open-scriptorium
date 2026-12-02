@@ -59,7 +59,7 @@ Select any claim in a `.tex` file or the PDF preview and trigger **Find Supporti
 | `openScriptorium.compile.typingDelayMs` | `2800` | Delay after last keystroke in `typing` mode |
 | `openScriptorium.languageFeatures.enabled` | `true` | `\cite`, `\ref`, `\begin` completion and document outline |
 | `openScriptorium.formatKeybindings` | `true` | `Ctrl+B` / `Ctrl+I` for bold and italic in LaTeX files |
-| `openScriptorium.citations.notesFile` | *(empty)* | Path to citation evidence JSON (e.g. `01_Thesis_meta/references.notes.json`) |
+| `openScriptorium.citations.notesFile` | *(empty)* | Path to citation evidence JSON (e.g. `notes/references.notes.json`) |
 | `openScriptorium.citations.statusFile` | *(empty)* | Path to citation status JSON (defaults to `<outDir>/citation_status.json`) |
 | `openScriptorium.citations.statusCommand` | *(empty)* | Optional custom command to refresh citation status |
 | `openScriptorium.citations.citeCommand` | `\cite` | Default command inserted by Find Supporting Citation (`\cite`, `\citep`, `\citet`, `\parencite`, `\textcite`, `\autocite`) |

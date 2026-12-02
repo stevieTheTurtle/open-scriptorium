@@ -95,12 +95,12 @@ Add only the settings your project needs (all paths are relative to the workspac
 
 ```json
 {
-  "openScriptorium.mainFile": "01_Thesis/main.tex",
+  "openScriptorium.mainFile": "thesis/main.tex",
   "openScriptorium.outDir": ".scriptorium/build",
   "openScriptorium.copyPdfTo": "thesis.pdf",
   "openScriptorium.tectonicPath": "",
   "openScriptorium.compile.trigger": "save",
-  "openScriptorium.citations.notesFile": "01_Thesis_meta/references.notes.json"
+  "openScriptorium.citations.notesFile": "notes/references.notes.json"
 }
 ```
 
@@ -122,8 +122,8 @@ On a new machine you normally don't need this section: the **Get Started with Op
    3. **Zotero Folder (`ZOTERO_DIR`)**: auto-detects `zotero.sqlite` in `OneDrive*/ZoteroDocuments` or `~/Zotero`. If Zotero is not installed, **Install Zotero** opens zotero.org and waits until its library appears (or browse / skip; **`Research Assistant: Connect / Install Zotero`** does the same later).
    4. **Embedding Provider**: pick `sentence_transformers` (fully offline, default) or `ollama` (`nomic-embed-text`, pre-filled from an existing `config.yaml` if detected).
    5. **AI Clients to Register**: multi-select any combination of:
-      - **Antigravity IDE** — creates the plugin `~/.gemini/config/plugins/open-scriptorium-research/` (`citation-evidence` skill + always-on rules targeting the `ra` CLI, plus `mcp_config.json` when `openScriptorium.researchAssistant.mcpFallback` is enabled)
-      - **Claude Code CLI** — installs `~/.claude/skills/citation-evidence/SKILL.md` (and adds `research-assistant` to `~/.claude.json` when `mcpFallback` is enabled)
+      - **Antigravity IDE** — creates the plugin `~/.gemini/config/plugins/open-scriptorium-research/` (`citation-evidence` and `zotero-library` skills + always-on rules targeting the `ra` CLI, plus `mcp_config.json` when `openScriptorium.researchAssistant.mcpFallback` is enabled)
+      - **Claude Code CLI** — installs `~/.claude/skills/citation-evidence/SKILL.md` and `~/.claude/skills/zotero-library/SKILL.md` (and adds `research-assistant` to `~/.claude.json` when `mcpFallback` is enabled)
       - **VS Code** — writes VS Code user `mcp.json` + enables the built-in `mcpServerDefinitionProviders` contribution when `mcpFallback` is enabled
 4. Wait for `.venv` creation and dependency installation (first run takes 1–4 min; `uv` makes it much faster).
 5. When prompted, click **Sync Zotero Now** (if you use Zotero) and restart Antigravity / Claude Code / VS Code if they were already running so they load the updated plugin/skills.
@@ -133,7 +133,7 @@ On a new machine you normally don't need this section: the **Get Started with Op
 - `Open Scriptorium: Research Assistant: Sync Zotero Library` — incremental sync of new/updated Zotero PDFs + refreshes PDF citation highlights
 - `Open Scriptorium: Research Assistant: Open Web UI` — launches and opens `http://127.0.0.1:8000`
 - `Open Scriptorium: Research Assistant: Register MCP & Skills` — re-writes MCP & skill configs without touching `.venv`
-- `Open Scriptorium: Research Assistant: Install Citation Rules in Workspace` — copies `.agents/skills/citation-evidence/SKILL.md` and `.agents/rules/citation-evidence.md` into the current repo, adds the always-on citation rules as a marked block in the root `AGENTS.md` (read by Codex, Cursor, Copilot, Gemini, …; the rest of the file is preserved), and adds an `@AGENTS.md` import to the root `CLAUDE.md` so Claude Code reads the same rules. Rules stay project-scoped: Open Scriptorium never writes global agent instruction files.
+- `Open Scriptorium: Research Assistant: Install Citation Rules in Workspace` — copies `.agents/skills/citation-evidence/SKILL.md`, `.agents/skills/zotero-library/SKILL.md`, and `.agents/rules/citation-evidence.md` into the current repo, adds the always-on citation rules as a marked block in the root `AGENTS.md` (read by Codex, Cursor, Copilot, Gemini, …; the rest of the file is preserved), and adds an `@AGENTS.md` import to the root `CLAUDE.md` so Claude Code reads the same rules. Rules stay project-scoped: Open Scriptorium never writes global agent instruction files.
 - `Open Scriptorium: Refresh Citation Status` — manually re-checks `.bib` entries against `metadata.db`
 
 ---
@@ -247,21 +247,21 @@ Use these exact env vars for all MCP client registrations:
 *(Omit `ZOTERO_DIR` if Zotero is not installed on this PC.)*
 
 #### A. Antigravity IDE (Native Plugin — auto-discovered & enabled by default)
-Create `<HOME>/.gemini/config/plugins/open-scriptorium-research/` with 4 files:
+Create `<HOME>/.gemini/config/plugins/open-scriptorium-research/` with these files:
 
 1. `plugin.json`:
    ```json
    {
      "name": "Open Scriptorium Research Assistant",
-     "description": "Local paper library MCP server and citation evidence workflow bundled with Open Scriptorium.",
-     "version": "0.1.0",
+     "description": "Local paper library CLI, opt-in MCP server, and citation evidence workflow bundled with Open Scriptorium.",
+     "version": "0.7.0",
      "repository": {
        "type": "git",
        "url": "https://github.com/stevieTheTurtle/open-scriptorium.git"
      }
    }
    ```
-2. `mcp_config.json`:
+2. `mcp_config.json` *(optional — only if you want the stdio MCP fallback in addition to `ra`)*:
    ```json
    {
      "mcpServers": {
@@ -278,13 +278,14 @@ Create `<HOME>/.gemini/config/plugins/open-scriptorium-research/` with 4 files:
      }
    }
    ```
-3. `skills/citation-evidence/SKILL.md` — copy from `<REPO>/agent-plugin/skills/citation-evidence/SKILL.md`.
-4. `rules/AGENTS.md` — copy from `<REPO>/agent-plugin/rules/AGENTS.md`.
+3. `skills/citation-evidence/SKILL.md` — copy from `<REPO>/agent-plugin/skills/citation-evidence/SKILL.md` (replacing `{{RA_CLI_CMD}}` with your `ra` launcher path).
+4. `skills/zotero-library/SKILL.md` — copy from `<REPO>/agent-plugin/skills/zotero-library/SKILL.md` (replacing `{{RA_CLI_CMD}}` with your `ra` launcher path).
+5. `rules/AGENTS.md` — copy from `<REPO>/agent-plugin/rules/AGENTS.md`.
 
 *(Note: Never hand-edit `~/.gemini/config/config.json`; Antigravity auto-discovers plugins in `~/.gemini/config/plugins/`.)*
 
 #### B. Claude Code CLI
-1. Merge into `<HOME>/.claude.json` under `mcpServers["research-assistant"]` (**preserve all other keys in `.claude.json`**):
+1. Optional (only if enabling the MCP fallback): merge into `<HOME>/.claude.json` under `mcpServers["research-assistant"]` (**preserve all other keys in `.claude.json`**):
    ```json
    "research-assistant": {
      "type": "stdio",
@@ -298,7 +299,7 @@ Create `<HOME>/.gemini/config/plugins/open-scriptorium-research/` with 4 files:
      }
    }
    ```
-2. Copy `<REPO>/agent-plugin/skills/citation-evidence/SKILL.md` to `<HOME>/.claude/skills/citation-evidence/SKILL.md`.
+2. Copy `<REPO>/agent-plugin/skills/citation-evidence/SKILL.md` to `<HOME>/.claude/skills/citation-evidence/SKILL.md` and `<REPO>/agent-plugin/skills/zotero-library/SKILL.md` to `<HOME>/.claude/skills/zotero-library/SKILL.md` (replacing `{{RA_CLI_CMD}}` with your `ra` launcher path).
 
 #### C. VS Code (User `mcp.json`)
 Merge into:
@@ -361,14 +362,14 @@ In User `settings.json`, set:
 </p>
 
 1. **Evidence notes (`references.notes.json`)**:
-   Configure `openScriptorium.citations.notesFile` (e.g. `01_Thesis_meta/references.notes.json`) or place `<name>.notes.json` next to `<name>.bib`. Format:
+   Configure `openScriptorium.citations.notesFile` (e.g. `notes/references.notes.json`) or place `<name>.notes.json` next to `<name>.bib`. Format:
    ```json
    {
      "vaswani2017attention": [
        {
          "quote": "The Transformer is the first transduction model relying entirely on self-attention.",
          "page": 2,
-         "file": "chapters/02_background/02_background.tex",
+         "file": "chapters/background.tex",
          "claim": "Transformers rely solely on self-attention.",
          "paper_id": "abc123...",
          "added": "2026-11-24"
@@ -381,7 +382,7 @@ In User `settings.json`, set:
 2. **Automatic library verification (`citation_status.py`)**:
    - Uses **Python stdlib only** (`sqlite3` read-only — works even without `.venv`).
    - Checks every `.bib` entry against `<dataDir>/collections/<collection>/metadata.db`:
-     - **Verified (no warning box)**: matched by `@citekey` tag, normalized title + first author, or title heading inside a proceedings/book PDF (`inside`).
+     - **Verified (no warning box)**: matched by `@citekey` tag, DOI, arXiv ID, normalized title + first author, or title heading inside a proceedings/book PDF (`inside`).
      - **Yellow box (second-hand)**: paper is not in the library, but other indexed papers cite it; the hover popup shows which indexed papers cite it along with extracted verbatim body-text citing phrases.
      - **Red box (unverified)**: nothing in the library mentions the paper.
 
@@ -389,8 +390,9 @@ In User `settings.json`, set:
 - **Web UI**: Run `Open Scriptorium: Research Assistant: Open Web UI` (or `ra-ui.bat` / `./ra-ui`) → `http://127.0.0.1:8000` to drag-drop PDFs, browse collections, edit tags, toggle arXiv search, and test search queries. When `openScriptorium.researchAssistant.autoStartDaemon` is enabled (default), this local service stays warm while a LaTeX workspace is open so CLI queries complete in ~50 ms.
 - **REST API** (on the same port): `POST /api/search`, `GET /api/papers`, `GET /api/papers/{id}`, `POST /api/papers/upload`, `DELETE /api/papers/{id}`, `GET /api/health`.
 - **CLI (`ra` / `ra.bat`)**:
-  - Library: `ra search "query" -k 5 --compact`, `ra search "query" -k 8 --context`, `ra find-support "claim" -k 8`, `ra detail <paper_id>`, `ra list [--tag <tag>] [--year <YYYY>] --compact`, `ra add paper.pdf --tags "a,b"`, `ra status`.
+  - Library: `ra search "query" -k 5 --compact`, `ra search "query" -k 8 --context`, `ra find-support "claim" -k 8`, `ra chunks <paper_id|@citekey> --page N`, `ra detail <paper_id|@citekey>`, `ra list [--tag <tag>] [--year <YYYY>] --compact`, `ra add paper.pdf --tags "a,b"`, `ra status`.
   - Citation evidence & BibTeX (instant stdlib helpers): `ra notes add --key <key> --quote "..." --page <N> --file "<rel.tex>" --claim "..." --paper-id "<id>"`, `ra notes get <key>`, `ra notes audit`, `ra bib get <key>`.
+  - Zotero 10+ maintenance (read-only DB copy + guarded JS generators): `ra zotero info`, `ra zotero scan [--all]`, `ra zotero match [--bib file.bib] [--all]`, `ra zotero citekeys-js <mapping.json> <out_dir>`, `ra zotero autokeys <out_dir>`, `ra zotero collections`.
   - Online arXiv (only when requested): `ra arxiv search "query" -n 10`, `ra arxiv fetch <arxiv_id> [--add --tags "..."]`.
 
 ---
@@ -421,8 +423,8 @@ Run these checks after setup on a new PC:
      --output "<OUT_DIR>/citation_status.json"
    ```
 5. **In Antigravity / Claude Code / VS Code**:
-   - Restart the client after MCP registration.
-   - Ask the AI: *"List 5 papers from my research-assistant library"* → should invoke `list_all_papers` or `search_papers`.
+   - Restart the client after skill/MCP registration.
+   - Ask the AI: *"List 5 papers from my research-assistant library"* → should invoke `ra list` / `ra search` (or MCP `list_all_papers` / `search_papers` if MCP fallback is enabled).
 
 ---
 

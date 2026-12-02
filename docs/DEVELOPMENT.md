@@ -14,7 +14,7 @@ See **[SETUP.md](../SETUP.md)** for full runtime directory layout (`~/.open-scri
 
 - **`main`** — Publishing and release branch only. Merging `dev` into `main` and pushing a matching version tag (`vX.Y.Z`) triggers `.github/workflows/release.yml`, automatically syncing the `.vsix`, `README.md`, banner, `CHANGELOG.md`, and `package.json` metadata to both the VS Code Marketplace and Open VSX Registry.
 - **`dev`** — Default integration branch for ongoing development, improvements, and bug fixes.
-- **`dev/<feature>`** — Feature branches created off `dev` (e.g. `dev/citation_export`) for complete new features, merged back into `dev` when ready.
+- **`feature/<name>`** — Feature branches created off `dev` (e.g. `feature/zotero-10-integration`) for complete new features, merged back into `dev` when ready.
 
 ---
 
@@ -56,8 +56,8 @@ The E2E suite launches an isolated VS Code instance with a clean profile and dri
 | `src/editing.ts`, `src/latex.ts`, `src/bib.ts` | Completions, outline, word count, insert commands |
 | `src/citationService.ts`, `src/citations.ts`, `src/citationFinder.ts`, `src/citationFinderPanel.ts` | Citation notes, status watcher, claim-support finder side panel, and bridge runner |
 | `src/researchAssistant.ts`, `src/researchAssistantConfig.ts` | Setup wizard, CLI/MCP & plugin registration, warm daemon, Zotero sync, Web UI launcher |
-| `research-assistant/` | Bundled Python package (`ra` CLI, `notes.py`, opt-in MCP, Zotero sync, Web UI, stdlib `citation_status.py`) |
-| `agent-plugin/` | Bundled `citation-evidence` agent skill and `AGENTS.md` rules |
+| `research-assistant/` | Bundled Python package (`ra` CLI, `notes.py`, `zotero.py`, opt-in MCP, Zotero sync, Web UI, stdlib `citation_status.py`) |
+| `agent-plugin/` | Bundled `citation-evidence` & `zotero-library` agent skills and `AGENTS.md` rules |
 | `test/` | Unit tests and isolated E2E suite |
 
 ---
