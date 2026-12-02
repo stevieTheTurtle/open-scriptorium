@@ -20,6 +20,7 @@ Usage:
 from __future__ import annotations
 
 import argparse
+import html
 import json
 import os
 import re
@@ -32,7 +33,7 @@ from pathlib import Path
 
 sys.dont_write_bytecode = True
 
-LOOKUP_SCHEMA_VERSION = 2
+LOOKUP_SCHEMA_VERSION = 3
 _CITED_WINDOW = 300
 _HEADING_WINDOW = 60
 _HEADING_AUTHORS_WINDOW = 200
@@ -131,11 +132,70 @@ def find_bib_files(bib_dir: Path) -> list[Path]:
 
 # ── Index matching & second-hand quote extraction ────────────────────────────
 
+_DOI_RE = re.compile(r"(10\.\d{4,9}/[^\s\"'<>\]}]+)", re.I)
+_ARXIV_MODERN_RE = re.compile(r"(?:arxiv(?:\.org/(?:abs|pdf)/|\s*:\s*)|10\.48550/arxiv\.)(\d{4}\.\d{4,5})(?:v\d+)?", re.I)
+_ARXIV_LEGACY_RE = re.compile(r"(?:arxiv(?:\.org/(?:abs|pdf)/|\s*:\s*)|10\.48550/arxiv\.)([a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?", re.I)
+_ARXIV_BARE_RE = re.compile(r"^(?:arxiv\s*:\s*)?(\d{4}\.\d{4,5}|[a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?$", re.I)
+
+
+def normalize_doi(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    m = _DOI_RE.search(raw.strip())
+    if not m:
+        return None
+    doi = m.group(1).rstrip(".,;:)").lower()
+    return doi if "/" in doi else None
+
+
+def normalize_arxiv_id(raw: str | None, *, bare_ok: bool = False) -> str | None:
+    if not raw:
+        return None
+    s = raw.strip()
+    for pat in (_ARXIV_MODERN_RE, _ARXIV_LEGACY_RE):
+        m = pat.search(s)
+        if m:
+            return m.group(1).lower()
+    if bare_ok:
+        m = _ARXIV_BARE_RE.match(s)
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+def _bib_identifiers(entry: dict[str, str] | None) -> tuple[str | None, str | None]:
+    if not entry:
+        return None, None
+    doi = normalize_doi(entry.get("doi")) or normalize_doi(entry.get("url"))
+    arxiv_id: str | None = None
+    eprint = (entry.get("eprint") or "").strip()
+    prefix = (entry.get("archiveprefix") or entry.get("eprinttype") or "").strip().lower()
+    if eprint and (not prefix or prefix == "arxiv"):
+        arxiv_id = normalize_arxiv_id(eprint, bare_ok=True)
+    if arxiv_id is None:
+        for field in ("url", "doi", "journal", "booktitle", "note", "howpublished"):
+            arxiv_id = normalize_arxiv_id(entry.get(field))
+            if arxiv_id:
+                break
+    return doi, arxiv_id
+
+
 def _norm_title(t: str | None) -> str:
-    t = re.sub(r"\(tm\)|™|®", "", t or "", flags=re.I)
-    t = unicodedata.normalize("NFKD", t)
-    t = "".join(c for c in t if not unicodedata.combining(c))
-    return re.sub(r"[^a-z0-9]+", " ", t.lower()).strip()
+    s = html.unescape(t or "")
+    s = re.sub(r"</?(?:br|p|div)\b[^>]*>", " ", s, flags=re.I)
+    s = re.sub(r"<[^>]+>", "", s)
+    s = (
+        s.replace("\ufb01", "fi")
+        .replace("\ufb02", "fl")
+        .replace("\ufb00", "ff")
+        .replace("\ufb03", "ffi")
+        .replace("\ufb04", "ffl")
+        .replace("\u00ad", "")
+    )
+    s = re.sub(r"\(tm\)|™|®", "", s, flags=re.I)
+    s = unicodedata.normalize("NFKD", s)
+    s = "".join(c for c in s if not unicodedata.combining(c))
+    return re.sub(r"[^a-z0-9]+", " ", s.lower()).strip()
 
 
 def _norm_paper_text(t: str | None) -> str:
@@ -167,6 +227,8 @@ def load_ra_index(db_path: Path) -> dict | None:
         print(f"[citations] cannot read research-assistant index: {e}", file=sys.stderr)
         return None
     keys: set[str] = set()
+    dois: set[str] = set()
+    arxivs: set[str] = set()
     titles: set[str] = set()
     papers: list[tuple[str, set[str]]] = []
     for title, tags, authors in rows:
@@ -179,15 +241,40 @@ def load_ra_index(db_path: Path) -> dict | None:
         papers.append((n, set(_norm_title(" ".join(names)).split())))
         try:
             for t in json.loads(tags or "[]"):
-                if isinstance(t, str) and t.startswith("@"):
+                if not isinstance(t, str):
+                    continue
+                if t.startswith("@"):
                     keys.add(t[1:])
+                elif t.lower().startswith("doi:"):
+                    d = normalize_doi(t[4:])
+                    if d:
+                        dois.add(d)
+                        ax = normalize_arxiv_id(d)
+                        if ax:
+                            arxivs.add(ax)
+                elif t.lower().startswith("arxiv:"):
+                    ax = normalize_arxiv_id(t[6:], bare_ok=True)
+                    if ax:
+                        arxivs.add(ax)
         except ValueError:
             pass
-    return {"keys": keys, "titles": titles, "papers": papers}
+    return {"keys": keys, "dois": dois, "arxivs": arxivs, "titles": titles, "papers": papers}
 
 
-def is_indexed(key: str, bib_title: str, bib_author: str, ra: dict) -> bool:
+def is_indexed(
+    key: str,
+    bib_title: str,
+    bib_author: str,
+    ra: dict,
+    *,
+    bib_entry: dict[str, str] | None = None,
+) -> bool:
     if key in ra["keys"]:
+        return True
+    bib_doi, bib_arxiv = _bib_identifiers(bib_entry)
+    if bib_doi and bib_doi in ra.get("dois", ()):
+        return True
+    if bib_arxiv and bib_arxiv in ra.get("arxivs", ()):
         return True
     n = _norm_title(bib_title)
     if not n:
@@ -199,6 +286,11 @@ def is_indexed(key: str, bib_title: str, bib_author: str, ra: dict) -> bool:
     if surname and len(subtitle) >= 15:
         if any(t == subtitle and surname[0] in authors for t, authors in ra["papers"]):
             return True
+    n_sq = n.replace(" ", "")
+    if len(n_sq) >= 25 and surname:
+        for t, authors in ra["papers"]:
+            if t.replace(" ", "") == n_sq and (not authors or surname[0] in authors):
+                return True
     if len(n) < 30:
         return False
     for t, authors in ra["papers"]:
@@ -545,7 +637,7 @@ def main() -> int:
         title = e.get("title", "")
         author = e.get("author", "")
         year = e.get("year", "")
-        indexed = None if ra is None else is_indexed(key, title, author, ra)
+        indexed = None if ra is None else is_indexed(key, title, author, ra, bib_entry=e)
         status[key] = {"indexed": indexed, "citedIn": None, "inside": None}
         if indexed is False:
             missing_lookups.append((key, title, author, year))

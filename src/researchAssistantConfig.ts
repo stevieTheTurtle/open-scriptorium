@@ -9,6 +9,7 @@ import * as path from 'node:path';
 export const RESEARCH_ASSISTANT_SERVER_NAME = 'research-assistant';
 export const ANTIGRAVITY_PLUGIN_DIR_NAME = 'open-scriptorium-research';
 export const CITATION_SKILL_DIR_NAME = 'citation-evidence';
+export const ZOTERO_SKILL_DIR_NAME = 'zotero-library';
 
 export type EmbeddingProvider = 'sentence_transformers' | 'ollama';
 
@@ -421,14 +422,16 @@ export function antigravityPluginDir(homeDir: string = os.homedir()): string {
   return path.join(homeDir, '.gemini', 'config', 'plugins', ANTIGRAVITY_PLUGIN_DIR_NAME);
 }
 
-/** Resolves Claude Code's ~/.claude.json and user skill path. */
+/** Resolves Claude Code's ~/.claude.json and user skill paths. */
 export function claudeConfigPaths(homeDir: string = os.homedir()): {
   claudeJsonPath: string;
   skillPath: string;
+  zoteroSkillPath: string;
 } {
   return {
     claudeJsonPath: path.join(homeDir, '.claude.json'),
     skillPath: path.join(homeDir, '.claude', 'skills', CITATION_SKILL_DIR_NAME, 'SKILL.md'),
+    zoteroSkillPath: path.join(homeDir, '.claude', 'skills', ZOTERO_SKILL_DIR_NAME, 'SKILL.md'),
   };
 }
 
@@ -439,7 +442,7 @@ export function claudeConfigPaths(homeDir: string = os.homedir()): {
  */
 export function registerAntigravityPlugin(
   spec: McpLaunchSpec,
-  templates: { skillMd: string; agentsMd: string; logoSvg?: string; version?: string },
+  templates: { skillMd: string; zoteroSkillMd?: string; agentsMd: string; logoSvg?: string; version?: string },
   homeDir: string = os.homedir(),
   options: RegistrationOptions = {},
 ): string {
@@ -478,6 +481,11 @@ export function registerAntigravityPlugin(
   }
 
   fs.writeFileSync(path.join(skillDir, 'SKILL.md'), templates.skillMd, 'utf8');
+  if (templates.zoteroSkillMd) {
+    const zoteroSkillDir = path.join(dir, 'skills', ZOTERO_SKILL_DIR_NAME);
+    fs.mkdirSync(zoteroSkillDir, { recursive: true });
+    fs.writeFileSync(path.join(zoteroSkillDir, 'SKILL.md'), templates.zoteroSkillMd, 'utf8');
+  }
   fs.writeFileSync(path.join(rulesDir, 'AGENTS.md'), templates.agentsMd, 'utf8');
   if (templates.logoSvg) {
     const assetsDir = path.join(dir, 'assets');
@@ -488,7 +496,7 @@ export function registerAntigravityPlugin(
 }
 
 /**
- * Installs the citation-evidence skill in ~/.claude/skills/citation-evidence/SKILL.md.
+ * Installs the citation-evidence (and optional zotero-library) skills in ~/.claude/skills/.
  * When `options.includeMcp` is true, registers the stdio MCP server in ~/.claude.json (preserving all other keys);
  * when false (CLI-first default), removes any existing `research-assistant` MCP entry if present.
  */
@@ -496,10 +504,10 @@ export function registerClaudeCode(
   spec: McpLaunchSpec,
   skillMd: string,
   homeDir: string = os.homedir(),
-  options: RegistrationOptions = {},
-): { claudeJsonPath: string; skillPath: string } {
+  options: RegistrationOptions & { zoteroSkillMd?: string } = {},
+): { claudeJsonPath: string; skillPath: string; zoteroSkillPath?: string } {
   const includeMcp = options.includeMcp ?? false;
-  const { claudeJsonPath, skillPath } = claudeConfigPaths(homeDir);
+  const { claudeJsonPath, skillPath, zoteroSkillPath } = claudeConfigPaths(homeDir);
 
   if (includeMcp) {
     const root = readJsonObject(claudeJsonPath);
@@ -529,6 +537,11 @@ export function registerClaudeCode(
 
   fs.mkdirSync(path.dirname(skillPath), { recursive: true });
   fs.writeFileSync(skillPath, skillMd, 'utf8');
+  if (options.zoteroSkillMd) {
+    fs.mkdirSync(path.dirname(zoteroSkillPath), { recursive: true });
+    fs.writeFileSync(zoteroSkillPath, options.zoteroSkillMd, 'utf8');
+    return { claudeJsonPath, skillPath, zoteroSkillPath };
+  }
   return { claudeJsonPath, skillPath };
 }
 
@@ -599,14 +612,21 @@ export function registerVsCodeUserMcp(
  */
 export function installWorkspaceAgentFiles(
   workspaceRoot: string,
-  templates: { skillMd: string; agentsMd: string },
-): { skillPath: string; rulePath: string; agentsMdPath: string; claudeMdPath: string } {
+  templates: { skillMd: string; zoteroSkillMd?: string; agentsMd: string },
+): { skillPath: string; zoteroSkillPath?: string; rulePath: string; agentsMdPath: string; claudeMdPath: string } {
   const skillPath = path.join(workspaceRoot, '.agents', 'skills', CITATION_SKILL_DIR_NAME, 'SKILL.md');
   const rulePath = path.join(workspaceRoot, '.agents', 'rules', 'citation-evidence.md');
   fs.mkdirSync(path.dirname(skillPath), { recursive: true });
   fs.mkdirSync(path.dirname(rulePath), { recursive: true });
   fs.writeFileSync(skillPath, templates.skillMd, 'utf8');
   fs.writeFileSync(rulePath, templates.agentsMd, 'utf8');
+
+  let zoteroSkillPath: string | undefined;
+  if (templates.zoteroSkillMd) {
+    zoteroSkillPath = path.join(workspaceRoot, '.agents', 'skills', ZOTERO_SKILL_DIR_NAME, 'SKILL.md');
+    fs.mkdirSync(path.dirname(zoteroSkillPath), { recursive: true });
+    fs.writeFileSync(zoteroSkillPath, templates.zoteroSkillMd, 'utf8');
+  }
 
   const agentsMdPath = path.join(workspaceRoot, 'AGENTS.md');
   upsertMarkedBlock(agentsMdPath, templates.agentsMd);
@@ -617,7 +637,9 @@ export function installWorkspaceAgentFiles(
     const next = claudeCurrent.trim() ? `${claudeCurrent.trimEnd()}\n\n@AGENTS.md\n` : '@AGENTS.md\n';
     fs.writeFileSync(claudeMdPath, next, 'utf8');
   }
-  return { skillPath, rulePath, agentsMdPath, claudeMdPath };
+  return zoteroSkillPath
+    ? { skillPath, zoteroSkillPath, rulePath, agentsMdPath, claudeMdPath }
+    : { skillPath, rulePath, agentsMdPath, claudeMdPath };
 }
 
 /** Checks which AI clients currently have Research Assistant skills/plugins and optional MCP registered. */

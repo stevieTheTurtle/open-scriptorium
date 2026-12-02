@@ -35,10 +35,47 @@ os.environ.setdefault("TRANSFORMERS_VERBOSITY", "error")
 os.environ.setdefault("HF_HUB_DISABLE_PROGRESS_BARS", "1")
 
 
+def _zotero_prefs_data_dirs() -> list[Path]:
+    """Read custom dataDir(s) from Zotero's own prefs.js (Settings -> Advanced -> Files and Folders)."""
+    home = Path.home()
+    if os.name == "nt":
+        roots = [home / "AppData" / "Roaming" / "Zotero" / "Zotero" / "Profiles"]
+    elif sys.platform == "darwin":
+        roots = [home / "Library" / "Application Support" / "Zotero" / "Profiles"]
+    else:
+        roots = [home / ".zotero" / "zotero"]
+    found: list[Path] = []
+    for root in roots:
+        if not root.is_dir():
+            continue
+        try:
+            for profile in sorted(root.iterdir()):
+                prefs = profile / "prefs.js"
+                if not prefs.is_file():
+                    continue
+                text = prefs.read_text(encoding="utf-8", errors="replace")
+                if not re.search(r'user_pref\("extensions\.zotero\.useDataDir",\s*true\)', text):
+                    continue
+                m = re.search(r'user_pref\("extensions\.zotero\.dataDir",\s*("(?:[^"\\]|\\.)*")\)', text)
+                if not m:
+                    continue
+                try:
+                    raw = json.loads(m.group(1))
+                except ValueError:
+                    continue
+                if isinstance(raw, str) and raw.strip():
+                    p = Path(raw.strip())
+                    if p not in found:
+                        found.append(p)
+        except OSError:
+            continue
+    return found
+
+
 def _detect_zotero_dir() -> Path:
     if env := os.environ.get("ZOTERO_DIR"):
         return Path(env).expanduser()
-    candidates = [ROOT.parent, Path.home() / "Zotero"]
+    candidates: list[Path] = [*_zotero_prefs_data_dirs(), ROOT.parent, Path.home() / "Zotero"]
     for child in sorted(Path.home().glob("OneDrive*")):
         candidates.append(child / "ZoteroDocuments")
     for c in candidates:
@@ -96,6 +133,46 @@ def _collection_paths(c: sqlite3.Connection) -> dict[int, str]:
     return out
 
 
+_DOI_RE = re.compile(r"(10\.\d{4,9}/[^\s\"'<>\]}]+)", re.I)
+_ARXIV_MODERN_RE = re.compile(r"(?:arxiv(?:\.org/(?:abs|pdf)/|\s*:\s*)|10\.48550/arxiv\.)(\d{4}\.\d{4,5})(?:v\d+)?", re.I)
+_ARXIV_LEGACY_RE = re.compile(r"(?:arxiv(?:\.org/(?:abs|pdf)/|\s*:\s*)|10\.48550/arxiv\.)([a-z-]+(?:\.[a-z]{2})?/\d{7})(?:v\d+)?", re.I)
+
+
+def normalize_doi(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    m = _DOI_RE.search(raw.strip())
+    if not m:
+        return None
+    doi = m.group(1).rstrip(".,;:)").lower()
+    return doi if "/" in doi else None
+
+
+def normalize_arxiv_id(raw: str | None) -> str | None:
+    if not raw:
+        return None
+    for pat in (_ARXIV_MODERN_RE, _ARXIV_LEGACY_RE):
+        m = pat.search(raw)
+        if m:
+            return m.group(1).lower()
+    return None
+
+
+def _extract_identifiers(*fields: str | None) -> tuple[str | None, str | None]:
+    doi: str | None = None
+    arxiv_id: str | None = None
+    for val in fields:
+        if not val:
+            continue
+        if doi is None:
+            doi = normalize_doi(val)
+        if arxiv_id is None:
+            arxiv_id = normalize_arxiv_id(val)
+    if arxiv_id is None and doi:
+        arxiv_id = normalize_arxiv_id(doi)
+    return doi, arxiv_id
+
+
 def read_zotero_pdfs() -> dict[str, dict]:
     """Return {attachmentKey: {path, title, authors, year, abstract, tags}}."""
     with tempfile.TemporaryDirectory() as td:
@@ -145,6 +222,13 @@ def _read(c: sqlite3.Connection) -> dict[str, dict]:
         year = int(m.group(1)) if m else None
         abstract = field(meta_id, "abstractNote")
         citekey = field(meta_id, "citationKey")
+        doi, arxiv_id = _extract_identifiers(
+            field(meta_id, "DOI"),
+            field(meta_id, "url"),
+            field(meta_id, "extra"),
+            field(meta_id, "archiveLocation"),
+            field(meta_id, "callNumber"),
+        )
 
         authors = [
             (f"{fn} {ln}".strip() if fn else ln)
@@ -159,6 +243,10 @@ def _read(c: sqlite3.Connection) -> dict[str, dict]:
         tags: list[str] = []
         if citekey:
             tags.append(f"@{citekey}")
+        if doi:
+            tags.append(f"doi:{doi}")
+        if arxiv_id:
+            tags.append(f"arxiv:{arxiv_id}")
         for (cid,) in c.execute("SELECT collectionID FROM collectionItems WHERE itemID = ?", (meta_id,)):
             if cid in coll_paths:
                 tags.append(f"coll:{coll_paths[cid]}")

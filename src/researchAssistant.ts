@@ -419,14 +419,23 @@ export class ResearchAssistantService implements vscode.Disposable {
     return { python, script, dbPath: paths.metadataDbPath };
   }
 
-  private readAgentTemplates(paths: ResearchAssistantPaths): { skillMd: string; agentsMd: string; logoSvg?: string } {
+  private readAgentTemplates(paths: ResearchAssistantPaths): {
+    skillMd: string;
+    zoteroSkillMd?: string;
+    agentsMd: string;
+    logoSvg?: string;
+  } {
     const base = path.join(this.context.extensionPath, 'agent-plugin');
     const rawSkillMd = fs.readFileSync(path.join(base, 'skills', 'citation-evidence', 'SKILL.md'), 'utf8');
     const skillMd = renderSkillTemplate(rawSkillMd, paths);
+    const zoteroSkillPath = path.join(base, 'skills', 'zotero-library', 'SKILL.md');
+    const zoteroSkillMd = fs.existsSync(zoteroSkillPath)
+      ? renderSkillTemplate(fs.readFileSync(zoteroSkillPath, 'utf8'), paths)
+      : undefined;
     const agentsMd = fs.readFileSync(path.join(base, 'rules', 'AGENTS.md'), 'utf8');
     const logoPath = path.join(base, 'assets', 'logo.svg');
     const logoSvg = fs.existsSync(logoPath) ? fs.readFileSync(logoPath, 'utf8') : undefined;
-    return { skillMd, agentsMd, logoSvg };
+    return { skillMd, zoteroSkillMd, agentsMd, logoSvg };
   }
 
   /** Quietly refreshes installed Python source files when the extension updates (never touches .venv/data/config.yaml). */
@@ -861,8 +870,12 @@ export class ResearchAssistantService implements vscode.Disposable {
       this.output.appendLine(`[ok] Antigravity plugin updated (${includeMcp ? 'CLI + MCP' : 'CLI-only'}) -> ${dir}`);
     }
     if (clients.has('claude')) {
-      const res = registerClaudeCode(spec, templates.skillMd, os.homedir(), { includeMcp });
+      const res = registerClaudeCode(spec, templates.skillMd, os.homedir(), {
+        includeMcp,
+        zoteroSkillMd: templates.zoteroSkillMd,
+      });
       this.output.appendLine(`[ok] Claude Code skill updated -> ${res.skillPath}`);
+      if (res.zoteroSkillPath) this.output.appendLine(`[ok] Claude Code Zotero skill updated -> ${res.zoteroSkillPath}`);
       if (includeMcp) this.output.appendLine(`[ok] Claude Code MCP registered -> ${res.claudeJsonPath}`);
     }
     if (clients.has('vscode')) {

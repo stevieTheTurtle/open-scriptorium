@@ -12,7 +12,7 @@ Open Scriptorium checks every `.bib` entry against your local Zotero / Research 
   <img src="../assets/citation-states.png" alt="Citation verification states: Verified, Second-hand, Unverified" width="100%" />
 </p>
 
-- **Verified**: Matched by Better BibTeX `@citekey` tag, normalized title + first author, or a proceedings/book chapter heading. Hovering displays paper metadata plus any verbatim quote and page number from `references.notes.json`.
+- **Verified**: Matched by native Zotero / Better BibTeX `@citekey` tag, DOI, arXiv ID, normalized title + first author, or a proceedings/book chapter heading. Hovering displays paper metadata plus any verbatim quote and page number from `references.notes.json`.
 - **Second-hand (amber)**: Not yet in your Zotero library, but cited by other indexed papers. Hovering lists the citing papers and extracted body-text citing phrases.
 - **Unverified (crimson)**: Not indexed and not mentioned anywhere in your library. Clears automatically once the paper is added to Zotero and synced.
 
@@ -101,6 +101,7 @@ When `openScriptorium.mainFile` is empty, Open Scriptorium selects the root docu
 ### Research Assistant CLI (`ra`) & Web UI
 - **Library search & reading**: `ra search "query" -k 5 --compact` (supports pushdown filters `--citekey`, `--paper-id`, `--tag`, `--author`, `--year`, `--year-from`, `--year-to`, plus `--mode hybrid|semantic|bm25`, `--semantic-weight`, `--bm25-weight`, `--rrf-k`, `--recall-k`, `--rerank`), `ra search "query" -k 8 --context`, `ra find-support "claim" -k 8` (same filters/knobs + sentence-level quote extraction), `ra chunks <paper_id|@citekey> --page N`, `ra detail <paper_id|@citekey>`, `ra list [--tag <tag>] [--year <YYYY>] --compact`, `ra add paper.pdf --tags "a,b"`, `ra status`.
 - **Evidence notes & BibTeX** *(instant stdlib commands)*: `ra notes add --key <key> --quote "..." --page <N> --file "<rel.tex>" --claim "..." --paper-id "<id>"`, `ra notes get <key>`, `ra notes audit`, `ra bib get <key>`.
+- **Zotero 10+ maintenance** *(read-only DB copy + guarded Run-JavaScript generators)*: `ra zotero info`, `ra zotero scan [--all]`, `ra zotero match [--bib file.bib] [--all]`, `ra zotero citekeys-js <mapping.json> <out_dir>`, `ra zotero autokeys <out_dir>`, `ra zotero collections`.
 - **Online arXiv** *(only when explicitly requested)*: `ra arxiv search "query" -n 10`, `ra arxiv fetch <arxiv_id> [--add --tags "..."]`.
 - **Web UI**: run `Open Scriptorium: Research Assistant: Open Web UI` (`http://127.0.0.1:8000`) to browse collections, upload PDFs, edit tags, and test queries.
 

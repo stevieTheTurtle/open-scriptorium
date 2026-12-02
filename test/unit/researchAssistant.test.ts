@@ -112,18 +112,30 @@ test('CLI-first registration omits MCP by default, opt-in MCP fallback adds it, 
     fs.mkdirSync(path.dirname(vsPath), { recursive: true });
     fs.writeFileSync(vsPath, JSON.stringify({ servers: { other: { command: 'bar' } } }), 'utf8');
 
-    const templates = { skillMd: renderedSkill, agentsMd: '# Rules\n', logoSvg: '<svg/>', version: '0.2.0' };
+    const templates = {
+      skillMd: renderedSkill,
+      zoteroSkillMd: '# Zotero Skill\n',
+      agentsMd: '# Rules\n',
+      logoSvg: '<svg/>',
+      version: '0.2.0',
+    };
 
     // 1. Default CLI-first registration: skills/rules present, no MCP config written.
     const pluginDir = registerAntigravityPlugin(spec, templates, home, { includeMcp: false });
-    const claudeRes = registerClaudeCode(spec, templates.skillMd, home, { includeMcp: false });
+    const claudeRes = registerClaudeCode(spec, templates.skillMd, home, {
+      includeMcp: false,
+      zoteroSkillMd: templates.zoteroSkillMd,
+    });
     assert.equal(pluginDir, antigravityPluginDir(home));
     assert.ok(pluginDir.endsWith(ANTIGRAVITY_PLUGIN_DIR_NAME));
     assert.ok(fs.existsSync(path.join(pluginDir, 'plugin.json')));
     assert.ok(!fs.existsSync(path.join(pluginDir, 'mcp_config.json')));
     assert.ok(fs.existsSync(path.join(pluginDir, 'skills', 'citation-evidence', 'SKILL.md')));
+    assert.ok(fs.existsSync(path.join(pluginDir, 'skills', 'zotero-library', 'SKILL.md')));
     assert.ok(fs.existsSync(path.join(pluginDir, 'rules', 'AGENTS.md')));
     assert.equal(fs.readFileSync(claudeRes.skillPath, 'utf8'), renderedSkill);
+    assert.ok(claudeRes.zoteroSkillPath && fs.existsSync(claudeRes.zoteroSkillPath));
+    assert.equal(fs.readFileSync(claudeRes.zoteroSkillPath, 'utf8'), templates.zoteroSkillMd);
 
     let status = inspectClientRegistrations(home, 'win32', { APPDATA: appData });
     assert.deepEqual(status, {
@@ -235,8 +247,9 @@ test('installWorkspaceAgentFiles writes AGENTS.md rules block and CLAUDE.md impo
 test('installWorkspaceAgentFiles and writeLauncherScripts write UTF-8 launchers with daemon URL', () => {
   const root = makeTempDir('ols-ws-');
   try {
-    const wsRes = installWorkspaceAgentFiles(root, { skillMd: '# S', agentsMd: '# R' });
+    const wsRes = installWorkspaceAgentFiles(root, { skillMd: '# S', zoteroSkillMd: '# Z', agentsMd: '# R' });
     assert.ok(fs.existsSync(wsRes.skillPath));
+    assert.ok(wsRes.zoteroSkillPath && fs.existsSync(wsRes.zoteroSkillPath));
     assert.ok(fs.existsSync(wsRes.rulePath));
 
     const paths = resolveResearchAssistantPaths({ installDir: path.join(root, 'ra') }, root, 'win32', {});

@@ -57,7 +57,7 @@ Runtime state on each PC (kept outside the extension folder so upgrades never wi
 | **Python ≥ 3.10** | Research Assistant + citation status | `winget install Python.Python.3.12` (Win) / `brew install python@3.12` (macOS) |
 | **uv** *(optional, recommended)* | 10× faster `.venv` & pip install | `winget install astral-sh.uv` / `curl -LsSf https://astral.sh/uv/install.sh \| sh` |
 | **Node.js LTS (≥ 20)** *(only to build from source)* | Building `.vsix` from repo | [nodejs.org](https://nodejs.org/) |
-| **Zotero** *(optional)* | Automatic library PDF indexing | [zotero.org](https://www.zotero.org/) (+ Better BibTeX recommended for `@citekey` tags) |
+| **Zotero 10+** *(optional)* | Automatic library PDF indexing | [zotero.org](https://www.zotero.org/) (+ [Better BibTeX](https://retorque.re/zotero-better-bibtex/installation/) recommended to auto-fill native Citation Keys & `.bib` exports) |
 | **Ollama** *(optional)* | Only if using `provider: ollama` | [ollama.com](https://ollama.com/) then `ollama pull nomic-embed-text` |
 
 ---
@@ -344,7 +344,7 @@ In User `settings.json`, set:
 
 ### How Zotero Sync Works
 - `scripts/zotero_sync.py` copies `zotero.sqlite` (+ `-wal`) into a temporary folder before reading it — it **never locks or modifies your live Zotero database**.
-- It indexes every non-trashed PDF attachment (both `storage:` and absolute linked paths) into the `"Zotero"` collection, using Zotero's own title, authors, year, abstract, collections (`coll:...`), tags, and citation key (`@citekey`, e.g. from Better BibTeX / Zotero 8).
+- It indexes every non-trashed PDF attachment (both `storage:` and absolute linked paths) into the `"Zotero"` collection, using Zotero's own title, authors, year, abstract, collections (`coll:...`), tags, native citation key (`@citekey`, populated automatically if Better BibTeX is installed on Zotero 10+), and normalized identifiers (`doi:...`, `arxiv:...`).
 - Sync is **incremental**: only new or modified PDFs are re-embedded; deleted Zotero items are removed from the index.
 - Run manually:
   ```bash
