@@ -2,6 +2,11 @@
 
 All notable changes to **Open Scriptorium** are documented in this file.
 
+## [0.7.1] - 2026-12-02
+
+### Changed
+- Synced `README.md`, `SETUP.md`, `docs/DEVELOPMENT.md`, `docs/REFERENCE.md`, walkthrough copy, and skill examples with `v0.7.0` (`zotero-library` skill, `ra zotero` CLI, DOI/arXiv verification, `feature/<name>` branching docs) and replaced project-specific example paths with generic ones.
+
 ## [0.7.0] - 2026-12-02
 
 ### Added
