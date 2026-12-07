@@ -2,6 +2,18 @@
 
 All notable changes to **Open Scriptorium** are documented in this file.
 
+## [0.7.3] - 2026-12-07
+
+### Added
+- **Automatic verbatim quote verification (`ra notes add` & `ra notes verify`).** Pure-stdlib SQLite verification checks that citation evidence quotes match indexed paper chunks verbatim (tolerating PDF hyphenation, ligatures, smart punctuation, and chunk boundaries) and flags page mismatches or paraphrased quotes; pass `--strict` to fail on mismatch or run `ra notes verify [--key <citekey>]` to audit an entire `references.notes.json` file.
+- **Multi-passage single-paper claim search (`--per-paper`).** `ra find-support` now returns up to `-k` distinct passages across pages when scoped to a single paper (`--citekey <key>` or `--paper-id <id>`), and exposes `--per-paper <N>` for custom per-paper limits.
+
+### Fixed
+- **Sentence candidate truncation and inline PDF hyphenation in `claim_support.py`.** `build_quote_candidates` now pre-ranks sentences and 2-sentence pairs against the claim before applying the candidate cap (instead of silently dropping late sentences and all pairs), and `clean_pdf_excerpt` repairs inline PDF line-break hyphens (e.g. `con- tains` → `contains`) while preserving suspended compounds (`first- and second-order`).
+
+### Changed
+- **Improved `citation-evidence` skill.** Updated guidelines to compare multiple passages across pages for known papers, reject quotes with undefined paper-internal acronyms or dangling references, record separate notes per claim with exact `--claim` substrings for phrase-aware tooltips, and check verbatim verification output.
+
 ## [0.7.2] - 2026-12-07
 
 ### Added
