@@ -57,7 +57,7 @@ jobs:
         run: npm test
 
       - name: Package VSIX
-        run: npx --yes @vscode/vsce package --no-dependencies -o "${{ steps.meta.outputs.vsix }}"
+        run: npx --no-install vsce package --no-dependencies -o "${{ steps.meta.outputs.vsix }}"
 
       - name: Upload VSIX artifact
         uses: actions/upload-artifact@v4
@@ -82,7 +82,7 @@ jobs:
             echo "::notice::VSCE_PAT secret is not set; skipping VS Code Marketplace publish."
             exit 0
           fi
-          npx --yes @vscode/vsce publish --packagePath "${{ steps.meta.outputs.vsix }}" -p "${VSCE_PAT}"
+          npx --no-install vsce publish --packagePath "${{ steps.meta.outputs.vsix }}" -p "${VSCE_PAT}"
 
       - name: Publish to Open VSX Registry
         if: github.ref_type == 'tag' || inputs.publish_marketplaces

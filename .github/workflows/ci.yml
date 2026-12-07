@@ -32,4 +32,4 @@ jobs:
         run: npm test
 
       - name: Verify VSIX packaging
-        run: npx --yes @vscode/vsce package --no-dependencies
+        run: npx --no-install vsce package --no-dependencies
