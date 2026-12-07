@@ -2,6 +2,14 @@
 
 All notable changes to **Open Scriptorium** are documented in this file.
 
+## [0.7.2] - 2026-12-07
+
+### Added
+- **Phrase-aware multi-note citation tooltips.** When a paper has multiple evidence notes in `references.notes.json`, hovering a citation in the PDF viewer now matches the surrounding clause (supporting trailing `\citep`/`\cite`, inline `\citet`, semicolon-separated sub-claims, and multi-claim phrases) to show all notes claimed by that specific phrase while hiding unused notes for other claims or chapters.
+
+### Changed
+- **Fast offline VSIX packaging.** Added `@vscode/vsce` to `devDependencies` and updated CI/release workflows and `npm run package` to invoke the locally installed `vsce` directly instead of fetching it on the fly via `npx`.
+
 ## [0.7.1] - 2026-12-02
 
 ### Changed

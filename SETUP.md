@@ -377,7 +377,7 @@ In User `settings.json`, set:
      ]
    }
    ```
-   Hovering a citation in the Open Scriptorium PDF preview displays its metadata plus the verbatim quote and page matching the `.tex` file the citation came from.
+   Hovering a citation in the Open Scriptorium PDF preview displays its metadata plus the verbatim quote(s) and page number(s) matching the `.tex` file and the hovered phrase (showing all notes claimed by that citation while hiding unused notes for other claims or chapters).
 
 2. **Automatic library verification (`citation_status.py`)**:
    - Uses **Python stdlib only** (`sqlite3` read-only — works even without `.venv`).
