@@ -338,6 +338,7 @@ def find_support_cmd(
     semantic_weight: Optional[float] = typer.Option(None, "--semantic-weight", help="Override RRF semantic weight"),
     bm25_weight: Optional[float] = typer.Option(None, "--bm25-weight", help="Override RRF BM25 weight"),
     rrf_k: Optional[int] = typer.Option(None, "--rrf-k", help="Override RRF rank constant k"),
+    per_paper: Optional[int] = typer.Option(None, "--per-paper", help="Max passages per paper (defaults to top-k when filtered to a single paper, else 1)"),
     no_rerank: bool = typer.Option(False, "--no-rerank", help="Skip local CrossEncoder reranker"),
     reranker_model: str = typer.Option("", "--model", help="Optional CrossEncoder model override"),
     json_out: bool = typer.Option(False, "--json", help="Output JSON"),
@@ -363,7 +364,16 @@ def find_support_cmd(
         bm25_weight is not None,
         rrf_k is not None,
     ])
-    req_cap = "search_filters_v1" if uses_advanced else None
+    single_paper_scoped = (
+        (paper_ids_list is not None and len(paper_ids_list) == 1)
+        or (citekeys_list is not None and len(citekeys_list) == 1)
+    )
+    if per_paper is not None or single_paper_scoped:
+        req_cap = "find_support_multi_v1"
+    elif uses_advanced:
+        req_cap = "search_filters_v1"
+    else:
+        req_cap = None
 
     payload = {
         "claim": claim,
@@ -382,6 +392,7 @@ def find_support_cmd(
         "semantic_weight": semantic_weight,
         "bm25_weight": bm25_weight,
         "rrf_k": rrf_k,
+        "max_per_paper": per_paper,
     }
     ok, data = _daemon_call(
         "POST",
@@ -412,6 +423,7 @@ def find_support_cmd(
             semantic_weight=semantic_weight,
             bm25_weight=bm25_weight,
             rrf_k=rrf_k,
+            max_per_paper=per_paper,
         )
 
     if json_out:
@@ -938,10 +950,24 @@ def notes_add_cmd(
     paper_id: str = typer.Option("", "--paper-id", help="Research Assistant Paper ID"),
     added: Optional[str] = typer.Option(None, "--added", help="Date YYYY-MM-DD (defaults to today)"),
     notes_file: Optional[Path] = typer.Option(None, "--notes-file", help="Explicit references.notes.json path"),
+    verify: bool = typer.Option(True, "--verify/--no-verify", help="Verify quote verbatim against local paper index when available"),
+    strict: bool = typer.Option(False, "--strict", help="Refuse to add note if verbatim verification fails or page mismatches"),
     json_out: bool = typer.Option(False, "--json", help="Output JSON"),
 ):
     """Append a verbatim citation evidence note without loading the full JSON file."""
-    from cli.notes import add_note, resolve_notes_file
+    from cli.notes import add_note, resolve_notes_file, verify_quote_in_paper
+
+    verification: Optional[dict[str, Any]] = None
+    if verify:
+        verification = verify_quote_in_paper(quote, key=key, paper_id=paper_id, page=page)
+        if strict and verification.get("checked") and (
+            not verification.get("matched") or not verification.get("page_matches")
+        ):
+            if json_out:
+                print(json.dumps({"error": verification.get("warning"), "verification": verification}, indent=2, ensure_ascii=False))
+            else:
+                print(f"Error: {verification.get('warning')}", file=sys.stderr)
+            raise typer.Exit(1)
 
     target = resolve_notes_file(notes_file)
     try:
@@ -959,6 +985,9 @@ def notes_add_cmd(
         print(f"Error: {exc}", file=sys.stderr)
         raise typer.Exit(1)
 
+    if verification is not None:
+        res["verification"] = verification
+
     if json_out:
         print(json.dumps(res, indent=2, ensure_ascii=False))
         return
@@ -966,6 +995,39 @@ def notes_add_cmd(
         print(f"Already present for {res['key']} ({res['count']} notes) in {res['notes_file']}")
     else:
         print(f"Added note for {res['key']} (now {res['count']} notes) in {res['notes_file']}")
+    if verification and verification.get("checked"):
+        if verification.get("matched") and verification.get("page_matches"):
+            pages_str = ", ".join(str(p) for p in verification.get("matched_pages") or [])
+            print(f"Verified verbatim on p.{pages_str}.")
+        elif verification.get("warning"):
+            print(f"Warning: {verification['warning']}", file=sys.stderr)
+
+
+@notes_app.command(name="verify")
+def notes_verify_cmd(
+    key: Optional[str] = typer.Option(None, "--key", "-k", help="Verify only one citekey (defaults to all notes)"),
+    notes_file: Optional[Path] = typer.Option(None, "--notes-file", help="Explicit references.notes.json path"),
+    json_out: bool = typer.Option(False, "--json", help="Output JSON"),
+):
+    """Verify verbatim quotes and page numbers in references.notes.json against the indexed library."""
+    from cli.notes import resolve_notes_file, verify_notes_file
+
+    target = resolve_notes_file(notes_file)
+    report = verify_notes_file(target, key=key)
+    if json_out:
+        print(json.dumps(report, indent=2, ensure_ascii=False))
+        return
+
+    s = report["summary"]
+    print(
+        f"Notes: {s['total_notes']} | Verified: {s['verified']} | "
+        f"Page mismatches: {s['page_mismatches']} | Unmatched: {s['unmatched']} | Unchecked: {s['unchecked']}"
+    )
+    for item in report["page_mismatches"]:
+        print(f"PAGE MISMATCH  {item['key']} (#{item['index']}, {item['file'] or '-'}): {item['warning']}")
+    for item in report["unmatched"]:
+        print(f"UNMATCHED      {item['key']} (#{item['index']}, {item['file'] or '-'}): {item['warning']}")
+        print(f"               \"{item['quote']}\"")
 
 
 @notes_app.command(name="get")

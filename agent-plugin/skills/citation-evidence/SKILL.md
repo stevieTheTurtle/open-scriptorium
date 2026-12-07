@@ -29,8 +29,8 @@ Use `--compact` / `--top-k` to keep outputs tight and save tokens.
 - `{{RA_CLI_CMD}} search "<query>" -k 8 --context` — Full `[Ref N]` + `--- REFERENCES BLOCK ---` format for answering literature questions directly in chat.
   - **Pushdown filters** (pushed directly into ChromaDB & SQLite FTS5 before ranking): `--citekey <key>` (repeatable or CSV, with/without `@`), `--paper-id <id_or_prefix>`, `--tag <tag_or_coll:Folder>` (repeatable; parent `coll:` matches subcollections), `--author <substr>`, `--year <YYYY>`, `--year-from <YYYY>`, `--year-to <YYYY>`.
   - **Retrieval knobs**: `--mode hybrid|semantic|bm25` (use `bm25` for exact acronyms/symbols/author terms, `semantic` for paraphrases), `--semantic-weight <float>`, `--bm25-weight <float>`, `--rrf-k <int>`, `--recall-k <int>`, `--rerank` (local CrossEncoder reranking for higher precision), `--max-chunks <N>`, `--max-chars <N>`.
-- `{{RA_CLI_CMD}} find-support "<claim>" -k 8` — Hybrid recall + local CrossEncoder reranker + sentence-level verbatim quote extractor (supports the same `--citekey`, `--tag`, `--author`, `--year*`, `--mode`, `--recall-k`, and `--no-rerank` flags). Ideal for matching a specific LaTeX claim to 1–2 exact supporting sentences.
-- `{{RA_CLI_CMD}} chunks <paper_id|@citekey> [--page N | --page-from N --page-to M]` — Read full verbatim indexed chunks for specific pages of a known paper (useful when a search excerpt is truncated or crosses a chunk boundary).
+- `{{RA_CLI_CMD}} find-support "<claim>" -k 8` — Hybrid recall + local CrossEncoder reranker + sentence-level verbatim quote extractor (supports `--citekey`, `--paper-id`, `--tag`, `--author`, `--year*`, `--mode`, `--recall-k`, `--per-paper <N>`, and `--no-rerank`). When filtered to a single paper (`--citekey <key>`), automatically returns up to `k` distinct passages across pages so you can compare candidates.
+- `{{RA_CLI_CMD}} chunks <paper_id|@citekey> [--page N | --page-from N --page-to M]` — Read full verbatim indexed chunks for specific pages of a known paper (useful when a search excerpt is truncated, uses an undefined acronym, or crosses a chunk boundary). In PowerShell, quote `'@citekey'` or pass the paper ID so `@` is not treated as a splat.
 - `{{RA_CLI_CMD}} detail <paper_id|@citekey>` — Full paper metadata & abstract.
 - `{{RA_CLI_CMD}} list [--tag <tag>] [--year <YYYY>] --compact` — Browse indexed papers.
 - `{{RA_CLI_CMD}} add <pdf_path> [--tags "a,b"]` — Index a local PDF.
@@ -38,8 +38,9 @@ Use `--compact` / `--top-k` to keep outputs tight and save tokens.
 
 ### Citation Evidence & BibTeX Helpers (Instant — No Need to Read Full JSON/.bib!)
 - `{{RA_CLI_CMD}} notes add --key <citekey> --quote "<1-2 verbatim sentences>" --page <N> --file "<rel.tex>" --claim "<supported phrase>" --paper-id "<id>"`
-  - Auto-discovers `openScriptorium.citations.notesFile` from `.vscode/settings.json` (or `<bib>.notes.json`), appends safely without overwriting existing notes, and keeps JSON valid.
+  - Auto-discovers `openScriptorium.citations.notesFile` from `.vscode/settings.json` (or `<bib>.notes.json`), appends safely without overwriting existing notes, keeps JSON valid, and automatically verifies the quote verbatim and page number against the local paper index (pass `--strict` to fail on mismatch, or `--no-verify` to skip).
 - `{{RA_CLI_CMD}} notes get <citekey>` — Inspect existing notes for one citekey.
+- `{{RA_CLI_CMD}} notes verify [--key <citekey>]` — Verify verbatim quotes and page numbers in `references.notes.json` against the indexed paper chunks.
 - `{{RA_CLI_CMD}} notes audit` — Cross-check `.bib`, `references.notes.json`, and `citation_status.json` (lists indexed keys missing notes, yellow second-hand keys, and red unsourced keys).
 - `{{RA_CLI_CMD}} bib get <citekey>` — Print a single BibTeX entry without loading the entire `.bib` file.
 
@@ -71,10 +72,10 @@ e.g. `notes/references.notes.json`):
 
 ### Strict Guidelines
 
-1. **Retrieve first**: Run `{{RA_CLI_CMD}} search "<query>" -k 5 --compact` before citing. Match the `@citekey` tag and use `[p.N]` as `--page`.
-2. **Copy quotes verbatim**: Never paraphrase, summarize, or invent a quote. Only repair obvious PDF extraction artefacts (line-break hyphens like `inter-\naction` -> `interaction`, or broken ligatures such as `ﬁ` -> `fi`).
-3. **Support the specific claim**: Choose a passage that actually supports the claim being made, not merely the paper's general topic. If the closest passage only loosely supports the claim, tell the user explicitly.
-4. **Append, do not overwrite**: Always use `ra notes add` (or append to the key's JSON array while preserving `_`-prefixed comment keys).
+1. **Retrieve and compare candidates first**: For discovering papers, run `{{RA_CLI_CMD}} search "<query>" -k 5 --compact` or `{{RA_CLI_CMD}} find-support "<claim>" -k 8`. When verifying a claim against a known paper, run `{{RA_CLI_CMD}} find-support "<claim>" --citekey <key> -k 5` (which returns multiple passages across pages) and inspect candidate pages with `{{RA_CLI_CMD}} chunks <paper_id> --page-from N --page-to M` whenever a snippet is truncated or relies on earlier context. Never stop at the first snippet if a cleaner passage exists elsewhere in the paper.
+2. **Copy quotes verbatim and verify**: Never paraphrase, summarize, or invent a quote. Only repair obvious PDF extraction artefacts (newline or inline line-break hyphens like `inter-\naction` or `con- tains` -> `contains`, or broken ligatures such as `ﬁ` -> `fi`). Check the verbatim verification output from `ra notes add`; if it warns of a quote or page mismatch, fix the wording or `--page` immediately.
+3. **Require a self-contained, claim-specific passage**: Choose 1–2 sentences that directly support the specific thesis clause being made, not merely the paper's general topic. Avoid quotes containing undefined paper-internal acronyms or dangling pronouns (`"This shows..."`, `"They found..."`) unless defined inside the same excerpt; check adjacent pages via `ra chunks` for a self-contained alternative. If the closest passage only loosely supports the claim, tell the user explicitly.
+4. **Match each distinct claim with its own note**: Open Scriptorium's PDF viewer selects notes by both `file` and `claim`, so when the same paper backs different claims (even in the same `.tex` file), record a separate note per claim and copy a verbatim substring of the enclosing `.tex` clause into `--claim`. Always append via `ra notes add` (never overwrite existing notes; preserve `_`-prefixed comment keys).
 5. **BibTeX entries from Zotero / verified sources only**: Never fabricate BibTeX fields from memory. If a paper is missing from the library / Zotero, leave it out and inform the user.
 6. **Unindexed or garbled PDFs**: If a cited paper is not in the Research Assistant index (yellow/red in the PDF viewer) or its extracted text is garbled (scanned PDF, poster), do not invent a note; list those citekeys in your reply for manual verification.
 

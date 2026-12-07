@@ -15,6 +15,7 @@ sys.path.insert(0, str(RA_ROOT))
 
 from core import claim_support, database  # noqa: E402
 from core.models import Chunk, Paper  # noqa: E402
+from cli import notes as cli_notes  # noqa: E402
 
 
 class TestClaimSupport(unittest.TestCase):
@@ -177,6 +178,216 @@ class TestClaimSupport(unittest.TestCase):
                 self.assertEqual(top["page"], 2)
                 self.assertIn("relying entirely on self-attention", top["quote"])
                 self.assertGreater(top["score"], 0.9)
+            finally:
+                if old_env is None:
+                    os.environ.pop("RA_DATA_DIR", None)
+                else:
+                    os.environ["RA_DATA_DIR"] = old_env
+
+    def test_clean_pdf_excerpt_joins_inline_hyphens_and_preserves_compounds(self) -> None:
+        raw = "An immersive en- vironment con- tains first- and second-order efﬁcacy cues."
+        cleaned = claim_support.clean_pdf_excerpt(raw)
+        self.assertEqual(
+            cleaned,
+            "An immersive environment contains first- and second-order efficacy cues.",
+        )
+
+    def test_build_quote_candidates_retains_late_sentences_and_pairs_for_claim(self) -> None:
+        chunk = " ".join([
+            f"Background filler sentence number {i} discusses unrelated boilerplate setup."
+            for i in range(1, 10)
+        ]) + (
+            " The participant feels surrounded by a three-dimensional virtual room. "
+            "Virtual characters can inhabit that shared space alongside the user."
+        )
+        cands = claim_support.build_quote_candidates(
+            chunk,
+            max_candidates=6,
+            claim="participant shares three-dimensional space with virtual characters",
+        )
+        self.assertTrue(
+            any("three-dimensional virtual room" in c and "shared space" in c for c in cands),
+            f"Expected 2-sentence late pair to survive pre-ranking, got: {cands}",
+        )
+
+    def test_find_supporting_citations_returns_multiple_passages_for_single_paper_filter(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            old_env = os.environ.get("RA_DATA_DIR")
+            os.environ["RA_DATA_DIR"] = tmp
+            try:
+                from core import config as cfg_mod
+                cfg_mod._config = None
+                database.reset_db()
+                database.init_sqlite()
+
+                p1 = Paper(
+                    id="paper-single",
+                    title="Spatial Immersion Study",
+                    authors=["Alex Researcher"],
+                    year=2024,
+                    file_path="/papers/spatial2024.pdf",
+                    file_hash="hash-single",
+                    added_at=datetime(2026, 1, 1),
+                    tags=["@researcher2024spatial"],
+                    page_count=8,
+                    chunk_count=3,
+                )
+                database.insert_paper(p1)
+                database.insert_chunks([
+                    Chunk(
+                        id="s1",
+                        paper_id=p1.id,
+                        content="In an immersive headset the participant occupies a surrounding three-dimensional space with virtual characters.",
+                        page_number=2,
+                        chunk_index=0,
+                    ),
+                    Chunk(
+                        id="s2",
+                        paper_id=p1.id,
+                        content="Sensorimotor contingencies sustain the illusion of being located inside the virtual space.",
+                        page_number=3,
+                        chunk_index=1,
+                    ),
+                    Chunk(
+                        id="s3",
+                        paper_id=p1.id,
+                        content="Perceptually the virtual character stands in the same three-dimensional space as the user.",
+                        page_number=5,
+                        chunk_index=2,
+                    ),
+                ])
+
+                class FakeReranker:
+                    def predict(self, pairs, show_progress_bar=False):
+                        return [2.0 for _ in pairs]
+
+                with patch.object(claim_support, "get_provider", side_effect=RuntimeError("skip embeddings")), \
+                     patch.object(claim_support, "chroma_query", return_value=[]), \
+                     patch.object(claim_support, "_get_reranker", return_value=FakeReranker()):
+                    res = claim_support.find_supporting_citations(
+                        "participant shares three-dimensional space with virtual characters",
+                        top_k=5,
+                        citekeys=["researcher2024spatial"],
+                        use_reranker=True,
+                        reranker_model="fake-ce",
+                    )
+
+                pages = {r["page"] for r in res["results"]}
+                self.assertEqual(len(res["results"]), 3)
+                self.assertEqual(pages, {2, 3, 5})
+            finally:
+                if old_env is None:
+                    os.environ.pop("RA_DATA_DIR", None)
+                else:
+                    os.environ["RA_DATA_DIR"] = old_env
+
+    def test_verify_quote_in_paper_and_verify_notes_file(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            old_env = os.environ.get("RA_DATA_DIR")
+            os.environ["RA_DATA_DIR"] = tmp
+            try:
+                from core import config as cfg_mod
+                cfg_mod._config = None
+                database.reset_db()
+                database.init_sqlite()
+
+                p1 = Paper(
+                    id="paper-verify-1234",
+                    title="Verification Paper",
+                    authors=["Sam Author"],
+                    year=2025,
+                    file_path="/papers/verify2025.pdf",
+                    file_hash="hash-verify",
+                    added_at=datetime(2026, 1, 1),
+                    tags=["@author2025verify"],
+                    page_count=4,
+                    chunk_count=2,
+                )
+                database.insert_paper(p1)
+                database.insert_chunks([
+                    Chunk(
+                        id="v1",
+                        paper_id=p1.id,
+                        content="The rendered scene con- tains efﬁcient spatial cues for shared presence.",
+                        page_number=2,
+                        chunk_index=0,
+                    ),
+                    Chunk(
+                        id="v2",
+                        paper_id=p1.id,
+                        content="Users respond naturally when characters react contingently.",
+                        page_number=3,
+                        chunk_index=1,
+                    ),
+                ])
+                db_path = database.get_sqlite_path()
+
+                # Exact verbatim match after repairing inline hyphen + ligature
+                ok = cli_notes.verify_quote_in_paper(
+                    "The rendered scene contains efficient spatial cues for shared presence.",
+                    key="author2025verify",
+                    page=2,
+                    db_path=db_path,
+                )
+                self.assertTrue(ok["checked"])
+                self.assertTrue(ok["matched"])
+                self.assertTrue(ok["page_matches"])
+                self.assertEqual(ok["matched_pages"], [2])
+
+                # Cross-chunk boundary match
+                cross = cli_notes.verify_quote_in_paper(
+                    "shared presence. Users respond naturally",
+                    paper_id="paper-verify-1234",
+                    page=2,
+                    db_path=db_path,
+                )
+                self.assertTrue(cross["matched"])
+                self.assertEqual(cross["matched_pages"], [2, 3])
+
+                # Wrong page flagged
+                wrong_pg = cli_notes.verify_quote_in_paper(
+                    "The rendered scene contains efficient spatial cues for shared presence.",
+                    key="author2025verify",
+                    page=4,
+                    db_path=db_path,
+                )
+                self.assertTrue(wrong_pg["matched"])
+                self.assertFalse(wrong_pg["page_matches"])
+                self.assertIn("p.2", wrong_pg["warning"])
+
+                # Paraphrased / non-verbatim quote flagged
+                bad = cli_notes.verify_quote_in_paper(
+                    "The virtual world includes fast 3D hints for co-presence.",
+                    key="author2025verify",
+                    page=2,
+                    db_path=db_path,
+                )
+                self.assertTrue(bad["checked"])
+                self.assertFalse(bad["matched"])
+                self.assertIn("not found verbatim", bad["warning"])
+
+                # End-to-end notes file verification
+                notes_path = Path(tmp) / "references.notes.json"
+                cli_notes.add_note(
+                    notes_path,
+                    key="author2025verify",
+                    quote="The rendered scene contains efficient spatial cues for shared presence.",
+                    page=2,
+                    file_rel="chapters/ch1.tex",
+                    paper_id="paper-verify-1234",
+                )
+                cli_notes.add_note(
+                    notes_path,
+                    key="author2025verify",
+                    quote="Users respond naturally when characters react contingently.",
+                    page=9,
+                    file_rel="chapters/ch2.tex",
+                    paper_id="paper-verify-1234",
+                )
+                report = cli_notes.verify_notes_file(notes_path, db_path=db_path)
+                self.assertEqual(report["summary"]["verified"], 1)
+                self.assertEqual(report["summary"]["page_mismatches"], 1)
+                self.assertEqual(report["summary"]["unmatched"], 0)
             finally:
                 if old_env is None:
                     os.environ.pop("RA_DATA_DIR", None)

@@ -60,7 +60,11 @@ _UNWRAP_COMMANDS = frozenset({
 
 _LATEX_COMMENT_RE = re.compile(r"(?m)(?<!\\)%.*$")
 _LINE_HYPHEN_RE = re.compile(r"([A-Za-z])-\s*\r?\n\s*([a-z])")
-_INLINE_HYPHEN_BREAK_RE = re.compile(r"([A-Za-z]{2,})-\s+([a-z]{2,})")
+# Joins inline PDF line-break hyphens ("con- tains" -> "contains") while preserving
+# suspended compounds such as "first- and second-order" or "real- or virtual-world".
+_INLINE_HYPHEN_BREAK_RE = re.compile(
+    r"([A-Za-z]{2,})-\s+(?!(?:and|or|to|by|of|in|for|with|from|as|at|on|the|but|nor|yet|so|than|that|which|while|where|when)\b)([a-z]{2,})"
+)
 
 
 def _unwrap_braced_commands(text: str) -> str:
@@ -133,6 +137,7 @@ def clean_pdf_excerpt(raw: str) -> str:
         return ""
     s = raw.translate(_LIGATURES)
     s = _LINE_HYPHEN_RE.sub(r"\1\2", s)
+    s = _INLINE_HYPHEN_BREAK_RE.sub(r"\1\2", s)
     s = re.sub(r"\s+", " ", s).strip()
     return s
 
@@ -144,8 +149,9 @@ def clean_claim_text(raw: str) -> str:
     s = raw.translate(_LIGATURES)
     # Strip LaTeX comments before collapsing newlines
     s = _LATEX_COMMENT_RE.sub("", s)
-    # Repair PDF line-break hyphens (e.g. "inter-\naction" -> "interaction")
+    # Repair PDF line-break hyphens (e.g. "inter-\naction" or "con- tains")
     s = _LINE_HYPHEN_RE.sub(r"\1\2", s)
+    s = _INLINE_HYPHEN_BREAK_RE.sub(r"\1\2", s)
     # Remove citations, cross-refs, labels, footnotes
     for _ in range(3):
         next_s = _DROP_COMMANDS_RE.sub(" ", s)
@@ -233,8 +239,17 @@ def _lexical_support_score(claim: str, passage: str) -> float:
     return min(1.0, (0.72 * uni_recall + 0.28 * bi_recall) * length_bonus)
 
 
-def build_quote_candidates(chunk_text: str, max_candidates: int = 8) -> list[str]:
-    """Generate 1-sentence and adjacent 2-sentence verbatim candidate quotes from a chunk."""
+def build_quote_candidates(
+    chunk_text: str,
+    max_candidates: int = 12,
+    claim: Optional[str] = None,
+) -> list[str]:
+    """Generate 1-sentence and adjacent 2-sentence verbatim candidate quotes from a chunk.
+
+    When more than `max_candidates` exist and `claim` is given, pre-rank with fast
+    lexical overlap so strong sentences later in the chunk and 2-sentence pairs are
+    never silently truncated before CrossEncoder scoring.
+    """
     sentences = split_sentences(chunk_text)
     if not sentences:
         cleaned = clean_pdf_excerpt(chunk_text)
@@ -261,6 +276,17 @@ def build_quote_candidates(chunk_text: str, max_candidates: int = 8) -> list[str
         fallback = clean_pdf_excerpt(chunk_text)
         return [fallback[:500]] if fallback else []
 
+    if len(candidates) <= max_candidates:
+        return candidates
+
+    if claim and claim.strip():
+        ranked = sorted(
+            candidates,
+            key=lambda c: _lexical_support_score(claim, c),
+            reverse=True,
+        )
+        return ranked[:max_candidates]
+
     return candidates[:max_candidates]
 
 
@@ -270,7 +296,7 @@ def extract_best_quote(
     scorer: Optional[Callable[[list[tuple[str, str]]], list[float]]] = None,
 ) -> tuple[str, float]:
     """Select the exact 1-2 verbatim sentences inside chunk_text that best support claim."""
-    candidates = build_quote_candidates(chunk_text, max_candidates=10)
+    candidates = build_quote_candidates(chunk_text, max_candidates=12, claim=claim)
     if not candidates:
         return clean_pdf_excerpt(chunk_text)[:480], 0.0
     if len(candidates) == 1:
@@ -394,6 +420,7 @@ def find_supporting_citations(
     semantic_weight: Optional[float] = None,
     bm25_weight: Optional[float] = None,
     rrf_k: Optional[int] = None,
+    max_per_paper: Optional[int] = None,
 ) -> dict[str, Any]:
     """Find papers & verbatim sentences in the local library that best support `claim`."""
     t0 = time.perf_counter()
@@ -522,20 +549,31 @@ def find_supporting_citations(
             lex = _lexical_support_score(clean, r["content"])
             chunk_scores.append(0.55 * norm_rrf + 0.45 * lex)
 
-    # Deduplicate by paper, keeping the highest-scoring chunk per paper
-    best_by_paper: dict[str, tuple[sqlite3.Row, float]] = {}
-    for row, sc in zip(candidates, chunk_scores):
-        pid = row["paper_id"]
-        prev = best_by_paper.get(pid)
-        if prev is None or sc > prev[1]:
-            best_by_paper[pid] = (row, sc)
+    # Limit passages per paper: default 1 across the library, or up to top_k when
+    # explicitly scoped to a single paper (so --citekey <one> -k 5 compares passages across pages).
+    if max_per_paper is not None:
+        eff_per_paper = max(1, int(max_per_paper))
+    elif resolved_ids is not None and len(resolved_ids) == 1:
+        eff_per_paper = max(1, top_k)
+    else:
+        eff_per_paper = 1
 
-    ranked_papers = sorted(best_by_paper.items(), key=lambda kv: kv[1][1], reverse=True)[:top_k]
+    scored_chunks = sorted(zip(candidates, chunk_scores), key=lambda x: x[1], reverse=True)
+    ranked_papers: list[tuple[str, tuple[sqlite3.Row, float]]] = []
+    counts_by_paper: dict[str, int] = {}
+    for row, sc in scored_chunks:
+        pid = row["paper_id"]
+        if counts_by_paper.get(pid, 0) >= eff_per_paper:
+            continue
+        counts_by_paper[pid] = counts_by_paper.get(pid, 0) + 1
+        ranked_papers.append((pid, (row, sc)))
+        if len(ranked_papers) >= top_k:
+            break
 
     # ── Stage 3: Sentence-level verbatim quote extraction ───────────────────
     # Batch all sentence candidates across the top_k chunks into one CrossEncoder call for speed!
     per_paper_cands: list[list[str]] = [
-        build_quote_candidates(row["content"], max_candidates=6)
+        build_quote_candidates(row["content"], max_candidates=12, claim=clean)
         for _, (row, _) in ranked_papers
     ]
 

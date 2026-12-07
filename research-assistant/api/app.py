@@ -87,7 +87,7 @@ def api_health():
     return {
         "ok": True,
         "collection": get_active_name(),
-        "capabilities": ["search_filters_v1", "paper_chunks_v1"],
+        "capabilities": ["search_filters_v1", "paper_chunks_v1", "find_support_multi_v1"],
     }
 
 
@@ -137,6 +137,7 @@ class FindSupportRequest(BaseModel):
     semantic_weight: Optional[float] = None
     bm25_weight: Optional[float] = None
     rrf_k: Optional[int] = None
+    max_per_paper: Optional[int] = None
 
 
 class TagUpdateRequest(BaseModel):
@@ -438,6 +439,7 @@ def api_find_support(req: FindSupportRequest):
         semantic_weight=req.semantic_weight,
         bm25_weight=req.bm25_weight,
         rrf_k=req.rrf_k,
+        max_per_paper=req.max_per_paper,
     )
 
 
