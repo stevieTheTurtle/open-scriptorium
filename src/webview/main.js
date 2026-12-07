@@ -1,5 +1,6 @@
 // The PDF tab's page: renders with PDF.js and talks to the extension through messages.
 import * as pdfjsLib from 'pdfjs-entry';
+import { extractCitationContextFromText, selectCitationNotes } from '../citations.ts';
 
 const vscode = acquireVsCodeApi();
 const config = JSON.parse(document.getElementById('config').textContent);
@@ -1186,16 +1187,95 @@ function resolveCiteSourceFile(page, x, y) {
   });
 }
 
-async function pickCiteNote(hit, entry) {
+async function extractPdfCiteContext(p, link) {
+  try {
+    p.textContent ??= await p.page.getTextContent();
+  } catch {
+    return {};
+  }
+  const items = p.textContent?.items;
+  if (!Array.isArray(items) || !items.length || !Array.isArray(link?.rect)) return {};
+
+  const [lx1, ly1, lx2, ly2] = link.rect;
+  let pageText = '';
+  let hitStart = -1;
+  let hitEnd = -1;
+  let prevTy = null;
+  let prevX2 = null;
+  let prevH = 10;
+  let prevEOL = false;
+
+  for (const item of items) {
+    if (typeof item?.str !== 'string') continue;
+    const str = item.str;
+    const tr = item.transform;
+    const tx = tr ? tr[4] : 0;
+    const ty = tr ? tr[5] : 0;
+    const w = typeof item.width === 'number' ? item.width : 0;
+    const h =
+      (typeof item.height === 'number' && item.height > 0 ? item.height : 0) ||
+      (tr ? Math.hypot(tr[2], tr[3]) || Math.hypot(tr[0], tr[1]) : 0) ||
+      10;
+
+    if (pageText.length && str.length) {
+      const newLine = prevEOL || (prevTy !== null && Math.abs(ty - prevTy) > Math.max(h, prevH) * 0.5);
+      if (newLine) {
+        if (/[\p{L}]-$/u.test(pageText) && /^[\p{L}]/u.test(str)) {
+          pageText = pageText.slice(0, -1);
+        } else if (!/\s$/.test(pageText) && !/^\s/.test(str)) {
+          pageText += ' ';
+        }
+      } else if (prevX2 !== null && tx - prevX2 > Math.max(h, prevH) * 0.18 && !/\s$/.test(pageText) && !/^\s/.test(str)) {
+        pageText += ' ';
+      }
+    }
+
+    const start = pageText.length;
+    pageText += str;
+    const end = pageText.length;
+
+    if (str.trim().length) {
+      const ix1 = tx;
+      const ix2 = tx + w;
+      const iy1 = ty - h * 0.25;
+      const iy2 = ty + h * 0.9;
+      if (ix2 >= lx1 - 1 && ix1 <= lx2 + 1 && iy2 >= ly1 - 1 && iy1 <= ly2 + 1) {
+        let s = start;
+        let e = end;
+        if (w > 0 && str.length > 1 && (ix1 < lx1 - 1 || ix2 > lx2 + 1)) {
+          const fracStart = Math.max(0, Math.min(1, (lx1 - ix1) / w));
+          const fracEnd = Math.max(0, Math.min(1, (lx2 - ix1) / w));
+          const relStart = Math.floor(fracStart * str.length);
+          const relEnd = Math.max(relStart + 1, Math.ceil(fracEnd * str.length));
+          s = start + relStart;
+          e = Math.min(end, start + relEnd);
+        }
+        if (hitStart === -1 || s < hitStart) hitStart = s;
+        if (e > hitEnd) hitEnd = e;
+      }
+      prevTy = ty;
+      prevX2 = ix2;
+      prevH = h;
+    }
+    prevEOL = Boolean(item.hasEOL);
+  }
+
+  if (hitStart === -1 || hitEnd <= hitStart) return {};
+  return extractCitationContextFromText(pageText, hitStart, hitEnd);
+}
+
+async function pickCiteNotes(hit, entry) {
   const notes = entry.notes || [];
-  if (notes.length <= 1) return notes[0] || null;
+  if (notes.length <= 1) return notes;
   const cacheKey = `${hit.p.num}:${hit.link.rect.join(',')}`;
   if (cites.noteCache.has(cacheKey)) return cites.noteCache.get(cacheKey);
-  let pick = notes[0];
-  const file = await resolveCiteSourceFile(hit.p.num, hit.sx, hit.sy);
-  if (file) pick = notes.find((n) => n.file === file) || pick;
-  cites.noteCache.set(cacheKey, pick);
-  return pick;
+  const [file, textCtx] = await Promise.all([
+    resolveCiteSourceFile(hit.p.num, hit.sx, hit.sy),
+    extractPdfCiteContext(hit.p, hit.link),
+  ]);
+  const picked = selectCitationNotes(notes, { file, ...textCtx });
+  cites.noteCache.set(cacheKey, picked);
+  return picked;
 }
 
 function formatAuthors(bibAuthors) {
@@ -1265,7 +1345,7 @@ async function showCiteTip(hit) {
   if (!entry) {
     html = `<div class="cite-tip-title">${escapeHtml(hit.link.key)}</div><div class="cite-tip-meta">Not found in the .bib files</div>`;
   } else {
-    const note = await pickCiteNote(hit, entry);
+    const matchedNotes = await pickCiteNotes(hit, entry);
     if (cites.current !== hit.link) return;
     const meta = [formatAuthors(entry.authors), entry.year].filter(Boolean).join(' · ');
     html =
@@ -1278,11 +1358,23 @@ async function showCiteTip(hit) {
     if (entry.indexed === false && entry.citedIn) {
       html += citeProvenanceHtml(entry.citedIn);
     }
-    if (note) {
-      const more = entry.notes.length > 1 ? ` · ${entry.notes.length} notes` : '';
-      html +=
-        `<blockquote class="cite-tip-quote">“${escapeHtml(note.quote)}”</blockquote>` +
-        `<div class="cite-tip-src">${note.page ? `p. ${escapeHtml(String(note.page))}` : ''}${more}</div>`;
+    if (matchedNotes.length) {
+      const blocks = matchedNotes
+        .map((note) => {
+          const pg = note.page ? `p. ${escapeHtml(String(note.page))}` : '';
+          return (
+            `<div class="cite-tip-note">` +
+            `<blockquote class="cite-tip-quote">“${escapeHtml(note.quote)}”</blockquote>` +
+            (pg ? `<div class="cite-tip-src">${pg}</div>` : '') +
+            `</div>`
+          );
+        })
+        .join('');
+      const summary =
+        entry.notes.length > matchedNotes.length
+          ? `<div class="cite-tip-src cite-tip-summary">${matchedNotes.length} of ${entry.notes.length} notes for this paper</div>`
+          : '';
+      html += `<div class="cite-tip-notes">${blocks}</div>${summary}`;
     }
   }
   tip.innerHTML = html;
@@ -1598,6 +1690,7 @@ window.addEventListener('message', (event) => {
   const message = event.data;
   switch (message.type) {
     case 'pdf':
+      cites.noteCache.clear();
       void loadPdf(message.data);
       break;
     case 'noPdf':

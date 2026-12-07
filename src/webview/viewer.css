@@ -386,6 +386,15 @@ body.resizing-outline * { cursor: col-resize !important; }
 .cite-tip-meta { margin-top: 3px; color: #cbd5e1; }
 .cite-tip-venue { font-style: italic; color: #94a3b8; }
 .cite-tip-inside { margin-top: 4px; font-size: 11px; color: #93c5fd; }
+.cite-tip-notes {
+  max-height: 22em;
+  overflow-y: auto;
+}
+.cite-tip-note + .cite-tip-note {
+  margin-top: 6px;
+  padding-top: 4px;
+  border-top: 1px solid rgba(148, 163, 184, 0.22);
+}
 .cite-tip-quote {
   margin: 7px 0 0;
   padding: 5px 0 5px 9px;
@@ -396,6 +405,7 @@ body.resizing-outline * { cursor: col-resize !important; }
   overflow-y: auto;
 }
 .cite-tip-src { margin-top: 3px; font-size: 11px; color: #94a3b8; }
+.cite-tip-summary { opacity: 0.85; }
 .cite-tip-warn {
   margin-top: 6px;
   padding: 4px 7px;
